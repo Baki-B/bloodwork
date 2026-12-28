@@ -7,6 +7,7 @@ import re
 import numpy as np
 import pandas as pd
 
+from .dates import MONTHS
 from .letters import unbreak
 from .meaning import impossible_values
 from .names import words
@@ -401,7 +402,20 @@ def codes_as_numbers(s):
             t = next(t for t, v in zip(c.texts, c.values) if abs(v) >= EXACT)
             if re.fullmatch(r"-?\d+", t) and int(float(t)) != int(t):
                 found.append([c.name, t, str(int(float(t))), "long"])
+    land = [c for c in s.columns if c.na]  # unless NA is what stands for a blank all over the table
+    found += [[c.name, "NA", "", "namibia"] for c in land if all(map(_countries, land))]
     return len(found), {"columns": found}
+
+
+def _countries(c):
+    """Two-letter codes, and not those of the United States or Canada."""
+    if c.is_number or c.texts is None or c.distinct < 25 or not {"NG", "ZA", "NO"} & set(c.texts):
+        return False
+    return sum(k for t, k in zip(c.texts, c.counts) if re.fullmatch("[A-Z]{2}", t)) >= 0.95 * c.filled
+
+
+_MONTH = "|".join(m for m in MONTHS if len(m) == 3)
+BY_EXCEL = re.compile(rf"\d{{1,2}}[-.](?:{_MONTH})|(?:{_MONTH})[-.]\d{{2}}", re.I)
 
 
 def date_trouble(s):
@@ -409,6 +423,12 @@ def date_trouble(s):
     for c in s.columns:
         d = c.dates
         if not d:
+            if c.texts is not None and not c.is_number:  # sizes such as 6-25 and genes such as SEPT2 do not survive Excel
+                real = np.flatnonzero(~c.disguised)
+                at = [i for i in real if 5 <= len(c.texts[i]) <= 8 and BY_EXCEL.fullmatch(c.texts[i].strip())]
+                if 0 < len(at) < len(real):
+                    first = max(at, key=lambda i: c.counts[i])
+                    found.append([c.name, "excel", str(c.texts[first]), int(c.counts[at].sum()), None])
             continue
         styles = sorted(d.styles.items(), key=lambda x: -x[1])
         if d.impossible:

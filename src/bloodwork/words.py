@@ -287,6 +287,10 @@ SAY = {
         "units": "{c} mixes units: {v}",
         "codes_as_numbers": "{list}.",
         "becomes": "in {c}, {a} becomes {b}",
+        "namibia": "in {c}, NA becomes a blank, but among country codes it is Namibia",
+        "namibia_why": "Pandas takes the letters NA for “not available”, and a whole country disappears.",
+        "excel": "{c} has {v} among other texts, and Excel makes such dates of 6-25 or SEPT2",
+        "excel_why": "What somebody typed was overwritten. Only the first file, or a person who knows it, can bring it back.",
         "impossible": "{c} has {v}, a day that does not exist",
         "order": "in {c} the day comes first in some rows and the month in others",
         "styles": "{c} is written in {n} ways: {v}",
@@ -395,6 +399,10 @@ SAY = {
         "units": "{c} sütununda farklı birimler karışık: {v}",
         "codes_as_numbers": "{list}.",
         "becomes": "{c} sütununda {a} olan değer {b} oluyor",
+        "namibia": "{c} sütununda NA boşluk sayılıyor, oysa ülke kodları arasında Namibya demek",
+        "namibia_why": "Pandas NA harflerini “veri yok” sanır ve koca bir ülke kaybolur.",
+        "excel": "{c} sütununda başka yazıların arasında {v} var; Excel 6-25 ya da SEPT2 gibi yazıları böyle tarihe çevirir",
+        "excel_why": "Yazılmış olan şeyin üstüne yazılmış. Onu ancak ilk dosya ya da bilen biri geri getirebilir.",
         "impossible": "{c} sütununda {v} var, böyle bir gün yok",
         "order": "{c} sütununda bazı satırlar günle, bazıları ayla başlıyor",
         "styles": "{c} {n} ayrı biçimde yazılmış: {v}",
@@ -736,7 +744,8 @@ def _tell(r, lang, target):
     if t == "mixed_columns":
         return _capital(some(say[f[1]].format(c=f[0], v=", ".join(q(x) for x in f[2])) for f in d["columns"]) + ".")
     if t == "codes_as_numbers":
-        return _capital(say[t].format(list=some(say["becomes"].format(c=c, a=a, b=b) for c, a, b, _ in d["columns"])))
+        said = (say["namibia" if kind == "namibia" else "becomes"].format(c=c, a=a, b=b) for c, a, b, kind in d["columns"])
+        return _capital(say[t].format(list=some(said)))
     if t == "date_trouble":
         return _capital(
             some(say[kind].format(c=c, v=", ".join(x) if isinstance(x, list) else q(x), n=len(x)) for c, kind, x, _, _ in d["columns"])
@@ -867,6 +876,10 @@ def why(r, lang):
         return SAY[lang]["late_why"]
     if r.test == "impossible_values" and any(f[1] in ("count", "money") for f in r.details["columns"]):
         return f"{WHY[lang][r.test]} {SAY[lang]['refund']}"
+    if r.test in ("codes_as_numbers", "date_trouble"):  # one kind of trouble has a reason of its own
+        kinds = {f[3] if r.test == "codes_as_numbers" else f[1] for f in r.details["columns"]}
+        special = [k for k in ("namibia", "excel") if k in kinds]
+        return " ".join([WHY[lang][r.test]] * (len(kinds) > len(special)) + [SAY[lang][k + "_why"] for k in special])
     if r.test == "stray_values" and r.details["scales"]:
         return SAY[lang]["scale_why"] + (f" {WHY[lang][r.test]}" if r.details["columns"] else "")
     return WHY[lang][r.test]

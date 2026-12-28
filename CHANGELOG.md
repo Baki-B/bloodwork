@@ -36,6 +36,7 @@ New
 - Two units in one column of numbers are noticed although nothing says so: “189 of 1,600 values in glucose look like the others divided by 18” are mmol/l among mg/dl.
 - The test model knows the hour, the weekday and the month of a date, so energy, traffic and sales get the points they deserve. It says so when there are sentences that it cannot read.
 - A grade that was cut from the points is an answer leak in small tables too.
+- Namibia: `NA` among two-letter country codes becomes a blank when pandas reads it. Excel: `25-Jun` among other texts was `6-25` once, and `2-Sep` the gene SEPT2.
 - `--ignore duplicate_rows` accepts a finding that you have looked at, so that `--strict` can pass.
 - Months without a day (`2024-12`, `Dec 2024`, `Dec-24`, `12/2024`), days as `20241231` and years as `82` are time as well.
 - `M` and `F` next to `Male` and `Female`, `Y` and `N` next to `Yes` and `No`.

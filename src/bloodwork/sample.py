@@ -149,6 +149,7 @@ class Column:
             and not pd.api.types.is_complex_dtype(series.dtype)
         )
         self.nested = False  # are there lists or dicts inside the cells?
+        self.na = 0  # how many cells hold the letters NA. Among country codes that is Namibia
         try:
             codes, uniques = pd.factorize(series)
         except (TypeError, NotImplementedError):
@@ -170,6 +171,8 @@ class Column:
             if raw:
                 for i in np.flatnonzero(~np.isfinite(values)):  # a number is never a blank, so only the rest is looked at
                     blank[i] = texts[i] in BLANK
+                    if texts[i] == "NA":
+                        self.na = int(np.count_nonzero(codes == i))
         # blank values lose their code: from here on, -1 always means "empty"
         keep = ~blank
         remap = np.full(len(blank) + 1, -1)
@@ -194,9 +197,10 @@ class Column:
         for i in np.flatnonzero(~np.isfinite(self.values)):
             t = self.texts[i].strip()
             self.disguised[i] = not t or t in BLANK or t.casefold() in DISGUISED or t.casefold().strip("()[]") in DISGUISED
-        if self.distinct > 0.5 * self.filled:  # among a thousand titles, one may well be called "Missing"
+        if self.distinct > 0.5 * self.filled:  # among a thousand titles, one may well be called "Missing", and Nan is a province
             for i in np.flatnonzero(self.disguised & (self.counts == 1)):
-                self.disguised[i] = self.texts[i].strip().casefold() not in ("missing", "blank", "empty")
+                t = self.texts[i].strip()
+                self.disguised[i] = t.casefold() not in ("missing", "blank", "empty") and t not in ("Nan", "None", "Null", "Nil")
         real = self.filled - self.counts[self.disguised].sum()
         plain = np.isfinite(self.values)
         self.is_number = bool(real > 0 and self.counts[plain].sum() >= 0.8 * real)

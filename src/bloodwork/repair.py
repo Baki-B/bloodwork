@@ -72,6 +72,17 @@ def reading(sample, codes=(), name=None):
     return "\n".join(x for x in (call, names) if x)
 
 
+def _codes(r):
+    """Columns that have to be read as text."""
+    return [f[0] for f in r.details["columns"] if f[3] != "namibia"]
+
+
+def _namibia(r, sample):
+    """When every blank of the column was an NA, the letters can come back."""
+    lands = [f[0] for f in r.details["columns"] if f[3] == "namibia" and sample.by_name[f[0]].na == sample.by_name[f[0]].missing]
+    return [_each(lands, "COLUMN = COLUMN.fillna('NA')")] if lands else []
+
+
 def code(r, sample, target=None, gone=None, converted=False):
     """gone: columns that an earlier step already drops, so that all steps can be run one after the other.
     converted: an earlier step already turned "$0" into 0."""
@@ -183,11 +194,13 @@ def code(r, sample, target=None, gone=None, converted=False):
             out.append(_each(names, f"COLUMN = pd.to_numeric({x}, errors='coerce')"))
         return "\n".join(out)
     if t == "codes_as_numbers":
-        return reading(sample, [f[0] for f in d["columns"]]) if sample.path is not None else ""
+        names = _codes(r)
+        lines = [reading(sample, names)] if names and sample.path is not None else []
+        return "\n".join(lines + _namibia(r, sample))
     if t == "date_trouble":
         names = [
             c
-            for c in dict.fromkeys(f[0] for f in d["columns"])
+            for c in dict.fromkeys(f[0] for f in d["columns"] if f[1] != "excel")
             if len(column[c].dates.styles) == 1 or "Dec-24" not in column[c].dates.styles
         ]
         return "\n".join(f"df[{c!r}] = pd.to_datetime(df[{c!r}], {column[c].dates.told})" for c in names)
@@ -297,7 +310,7 @@ def script(report, ui, tell):
     """All repairs in one file, in an order that works, each with the reason above it."""
     s, target = report.sample, report.target if report.usable else None
     found, later = _apart(report.findings, s)
-    codes = [f[0] for f in found["codes_as_numbers"].details["columns"]] if "codes_as_numbers" in found else []
+    codes = _codes(found["codes_as_numbers"]) if "codes_as_numbers" in found else []
 
     def note(text):  # a name with a line break in it must not become a line of code
         return [f"# {visible(line)}" for line in _wrap(text)]
@@ -305,9 +318,10 @@ def script(report, ui, tell):
     libraries = ["from zipfile import ZipFile", ""] * bool(s.inside) + ["import pandas as pd", ""]
     out, gone = [*note(ui["script"].format(name=s.name)), *libraries], set()
 
-    if codes:
+    if "codes_as_numbers" in found:
         out += note(tell(found["codes_as_numbers"]))
-    out += [reading(s, codes, s.path) or "# df is the table that was looked at", ""]
+    out += [reading(s, codes, s.path) or "# df is the table that was looked at"]
+    out += [*(_namibia(found["codes_as_numbers"], s) if "codes_as_numbers" in found else []), ""]
     asked = (
         {"known_too_late"} if "known_too_late" in found and not found["known_too_late"].details["found"] else set()
     )  # a question is no reason to drop a column

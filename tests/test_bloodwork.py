@@ -1300,6 +1300,38 @@ def test_a_few_pounds_among_kilograms():
     assert "weight mixes units" in check(some).text()
 
 
+def test_namibia_is_no_blank(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    codes = "AO BE CA DE EG FR GH HU IT JP KE LU MA NA NE NG NL NO PL QA RO SE TR UA VN ZA ZM".split()
+    d = pd.DataFrame({"iso": codes * 4, "x": np.arange(4 * len(codes)) % 17})
+    d.to_csv("t.csv", index=False)
+    report = check("t.csv")
+    assert "among country codes it is Namibia" in report.text() and "a whole country disappears" in report.text()
+    space = {}
+    exec(report.script(), space)
+    assert space["df"]["iso"].tolist() == d["iso"].tolist()
+    d["y"] = np.where(d["x"] > 8, "NA", "a")  # here NA stands for a blank everywhere, as R writes it
+    d.to_csv("t.csv", index=False)
+    assert not check("t.csv")["codes_as_numbers"].level
+
+
+def test_what_excel_makes_of_sizes_and_genes():
+    d = pd.DataFrame(
+        {"staff": ["5-Jan", "25-Jun", "26-100", "100-500", "more"] * 20, "gene": ["TP53", "BRCA1", "SEPT9", "2-Sep", "MYC"] * 20}
+    )
+    report = check(d)
+    found = {f[0]: f for f in report["date_trouble"].details["columns"]}
+    assert found["staff"][1:4] == ["excel", "5-Jan", 40] and found["gene"][2] == "2-Sep"
+    assert "Excel makes such dates of 6-25 or SEPT2" in " ".join(report.text().split())
+    compile(report.script(), "script", "exec")
+    assert not check(pd.DataFrame({"day": ["5-Jan", "25-Jun"] * 20}))["date_trouble"].level
+
+
+def test_a_province_is_called_nan():
+    names = [f"Province {i}" for i in range(60)] + ["Nan", "nan"]
+    assert check(pd.DataFrame({"name": names, "x": range(62)})).sample.by_name["name"].disguised.sum() == 1
+
+
 def test_a_finding_can_be_accepted(tmp_path, capsys):
     d = clean()
     copies(d)
