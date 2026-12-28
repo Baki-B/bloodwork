@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: If you use bloodwork in your work, please cite it like this.
+title: "bloodwork: a blood test for datasets"
+abstract: Checks a table of data before anybody analyses it or trains a model on it, says what is out of range compared with thousands of public datasets, and writes the code that repairs it.
+type: software
+authors:
+  - given-names: Baki
+    alias: Baki-B
+repository-code: https://github.com/Baki-B/bloodwork
+url: https://baki-b.github.io/bloodwork/
+license: MIT
+version: 0.3.0
+date-released: 2026-12-28
+keywords: [data quality, data leakage, machine learning, label errors, pandas]
