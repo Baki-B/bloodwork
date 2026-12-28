@@ -1,0 +1,1097 @@
+"""Every fault is put into a clean table on purpose. Its own test must find it, and the other tests must stay quiet."""
+
+import json
+import subprocess
+import sys
+import unicodedata
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from bloodwork import ask, check
+from bloodwork.__main__ import main
+from bloodwork.demo import TARGET, table
+from bloodwork.judge import PANELS, WEIGHT, reference
+from bloodwork.names import words as words_of
+from bloodwork.repair import UNBREAK, code, reading
+from bloodwork.sample import Sample
+from bloodwork.table import unbreak
+from bloodwork.words import NAMES, READ, SAY, UI, WHY, tell
+
+N = 1000
+
+
+def clean():
+    r = np.random.default_rng(1)
+    age, pay = r.normal(45, 12, N).round(1), r.gamma(5, 9000, N).round(0) + 5000
+    city = r.choice(["Ankara", "Lagos", "Lisbon", "Seoul"], N)
+    job = r.choice(["nurse", "driver", "teacher"], N)
+    left = ((age - 45) / 12 + r.normal(0, 1.5, N) > 0.4).astype(int)
+    return pd.DataFrame({"age": age, "pay": pay, "city": city, "job": job, "visits": r.poisson(9, N), "left": left})
+
+
+def report_of(df, tmp_path, target="left", test=None):
+    """Always through a real file: that is how people use it."""
+    df.to_csv(tmp_path / "t.csv", index=False)
+    if test is not None:
+        test.to_csv(tmp_path / "x.csv", index=False)
+        test = tmp_path / "x.csv"
+    report = check(tmp_path / "t.csv", target, test)
+    for lang in UI:
+        report.lang = lang
+        text = report.text()
+        assert not any(f"{{{w}}}" in text for w in ("c", "v", "k", "n", "p", "q", "list", "rows", "pct", "a", "b"))
+        assert "<table>" in report.html()
+        compile(report.script(), "script", "exec")
+    json.loads(report.json())
+    report.lang = "en"
+    return report
+
+
+def flags(*args, **kw):
+    return {r.test: r.level for r in report_of(*args, **kw).findings}
+
+
+def test_healthy_data_has_no_findings(tmp_path):
+    assert flags(clean(), tmp_path) == {}
+
+
+def rows(d, k=20):
+    return d.sample(k, random_state=0).index
+
+
+def words(d, *columns):
+    for c in columns:
+        d[c] = d[c].astype(object)
+
+
+def blank_column(d):
+    d.loc[rows(d, 700), "pay"] = np.nan
+
+
+def question_marks(d):
+    words(d, "age")
+    d.loc[rows(d), "age"] = "?"
+
+
+def padded_blanks(d):
+    words(d, "city")
+    d.loc[rows(d), "city"] = "NA "
+
+
+def minus_999(d):
+    d.loc[rows(d), "visits"] = -999
+
+
+def odd_negative(d):
+    d.loc[rows(d), "visits"] = -200
+
+
+def survey_codes(d):
+    d.loc[rows(d, 30), "visits"] = [98] * 10 + [99] * 20
+
+
+def placeholder_dates(d):
+    d["day"] = pd.date_range("2020-01-01", periods=N).strftime("%Y-%m-%d").astype(object)
+    d.loc[rows(d), "day"] = "1900-01-01"
+
+
+def zeros(d):
+    d.loc[rows(d), "pay"] = 0
+
+
+def copies(d):
+    d.iloc[500:700] = d.iloc[0:200].to_numpy()
+
+
+def constant(d):
+    d["country"] = "TR"
+
+
+def twins(d):
+    d["city_code"] = d["city"].map({"Ankara": 6, "Lagos": 1, "Lisbon": 2, "Seoul": 3})
+
+
+def scaled_twin(d):
+    d["pay_in_thousands"] = d["pay"] / 1000
+
+
+def rounded_twin(d):
+    d["age_in_years"] = d["age"].round()
+
+
+def one_word(d):
+    words(d, "pay")
+    d.loc[3, "pay"] = "about 40000"
+
+
+def money(d):
+    d["pay"] = d["pay"].map("${:,.0f}".format)
+
+
+def comma(d):
+    d["age"] = d["age"].map(lambda x: f"{x:.1f}".replace(".", ","))
+
+
+def units(d):
+    d["pay"] = d["pay"].map("{:.0f} EUR".format)
+
+
+def two_units(d):
+    d["pay"] = [f"{x:.0f} EUR" if i % 3 else f"{x / 1000:.1f} k" for i, x in enumerate(d["pay"])]
+
+
+def leading_zeros(d):
+    d["zip"] = [f"{x:05}" for x in np.random.default_rng(0).integers(100, 99999, N)]
+
+
+def two_styles(d):
+    d["day"] = pd.date_range("2020-01-01", periods=N).strftime("%Y-%m-%d").astype(object)
+    d.loc[rows(d), "day"] = "24/03/2021"
+
+
+def spelling(d):
+    d.loc[::9, "city"] = d.loc[::9, "city"].str.upper() + " "
+
+
+def typing_error(d):
+    d.loc[7, "city"] = "Lisbno"
+    d.loc[rows(d[d.city == "Lisbno"], 1), "city"] = "Lisbno"
+
+
+def broken(d):
+    d["city"] = d["city"].replace("Lagos", "GÃ¼ney")
+
+
+def space_in_name(d):
+    d.rename(columns={"age": " age"}, inplace=True)
+
+
+def typo(d):
+    d.loc[11, "pay"] *= 100
+
+
+def impossible_age(d):
+    d.loc[11, "age"] = 640
+
+
+def month_13(d):
+    d["month"] = np.random.default_rng(0).integers(1, 13, N)
+    d.loc[rows(d, 3), "month"] = 13
+
+
+def end_before_start(d):
+    a = pd.date_range("2020-01-01", periods=N, freq="7h")
+    d["opened"], d["closed"] = a, a + pd.to_timedelta(np.random.default_rng(0).integers(1, 90, N), unit="D")
+    d.loc[[5, 9], ["opened", "closed"]] = d.loc[[5, 9], ["closed", "opened"]].to_numpy()
+
+
+def wrong_total(d):
+    r = np.random.default_rng(0)
+    d["net"], d["tax"] = r.integers(100, 9000, N), r.integers(10, 2000, N)
+    d["total"] = d.net + d.tax
+    d.loc[[4, 8], "total"] += 270
+
+
+def wrong_product(d):
+    r = np.random.default_rng(0)
+    d["each"], d["pieces"] = r.gamma(3, 8, N).round(2) + 1, r.integers(1, 40, N)
+    d["paid"] = (d.each * d.pieces).round(2)
+    d.loc[7, "paid"] *= 1.5
+
+
+def wrong_region(d):
+    r = np.random.default_rng(0)
+    k = r.integers(0, 40, N)
+    d["town"], d["region"] = [f"T{x}" for x in k], np.array(["North", "South", "East", "West"])[np.arange(40) % 4][k]
+    d.loc[3, "region"] = "East" if d.region[3] != "East" else "West"
+
+
+def late_name(d):
+    r = np.random.default_rng(0)
+    d["closing_reason"] = np.where(r.random(N) < 0.75, d["left"], 1 - d["left"])
+
+
+def ceiling(d):
+    d["pay"] = d["pay"].clip(upper=d["pay"].quantile(0.93))
+
+
+def leak(d):
+    d["exit_interview"] = np.where(d["left"] == 1, "done", "none")
+
+
+def late_number(d):
+    d["days_since_exit"] = np.where(d["left"] == 1, np.random.default_rng(0).integers(1, 90, N), 0)
+
+
+def two_flags(d):
+    a = np.random.default_rng(0).integers(0, 2, N)
+    d["a"], d["b"] = a, a ^ d["left"]
+
+
+def sorted_file(d):
+    d.sort_values("left", inplace=True)
+
+
+def no_answer(d):
+    words(d, "left")
+    d.loc[::40, "left"] = None
+
+
+def rare(d):
+    d.drop(d[d.left == 1].index[12:], inplace=True)
+
+
+FAULTS = [
+    (blank_column, {"emptiest_column"}),
+    (question_marks, {"disguised_blanks"}),
+    (padded_blanks, {"disguised_blanks"}),
+    (minus_999, {"disguised_blanks"}),
+    (odd_negative, {"disguised_blanks"}),
+    (survey_codes, {"disguised_blanks"}),
+    (placeholder_dates, {"disguised_blanks"}),
+    (zeros, {"zero_blanks"}),
+    (copies, {"duplicate_rows"}),
+    (constant, {"constant_columns"}),
+    (twins, {"twin_columns"}),
+    (scaled_twin, {"twin_columns"}),
+    (rounded_twin, {"twin_columns"}),
+    (one_word, {"mixed_columns"}),
+    (money, {"mixed_columns"}),
+    (comma, {"mixed_columns"}),
+    (units, {"mixed_columns"}),
+    (two_units, {"mixed_columns"}),
+    (leading_zeros, {"codes_as_numbers"}),
+    (two_styles, {"date_trouble"}),
+    (spelling, {"spelling_variants"}),
+    (typing_error, {"spelling_variants"}),
+    (broken, {"broken_letters"}),
+    (space_in_name, {"untidy_names"}),
+    (typo, {"stray_values"}),
+    (impossible_age, {"impossible_values"}),
+    (month_13, {"impossible_values"}),
+    (end_before_start, {"broken_rules"}),
+    (wrong_total, {"broken_rules"}),
+    (wrong_product, {"broken_rules"}),
+    (wrong_region, {"broken_rules"}),
+    (late_name, {"known_too_late"}),
+    (ceiling, {"capped_values"}),
+    (leak, {"answer_leak"}),
+    (late_number, {"answer_leak"}),
+    (two_flags, {"formula_leak"}),
+    (sorted_file, {"sorted_answers"}),
+    (no_answer, {"unanswered_rows"}),
+    (rare, {"class_balance"}),
+]
+
+
+@pytest.mark.parametrize("fault, expected", FAULTS, ids=lambda f: getattr(f, "__name__", ""))
+def test_each_fault_is_found_and_nothing_else(fault, expected, tmp_path):
+    d = clean()
+    fault(d)
+    assert set(flags(d, tmp_path)) - ({"signal"} if fault is rare else set()) == expected
+
+
+KEEPS = {
+    two_units,
+    ceiling,
+    sorted_file,
+    typo,
+    rare,
+    end_before_start,
+    wrong_total,
+    wrong_product,
+    wrong_region,
+    late_name,
+}  # these are for a person to decide, the code only marks or shows them
+
+
+@pytest.mark.parametrize(
+    "faults",
+    [[f] for f, _ in FAULTS if f not in KEEPS] + [[leak, twins, constant, copies, zeros, money, leading_zeros, space_in_name, broken]],
+    ids=lambda f: "+".join(x.__name__ for x in f),
+)
+def test_the_repair_script_repairs(faults, tmp_path, monkeypatch):
+    d = clean()
+    for fault in faults:
+        fault(d)
+    report = report_of(d, tmp_path)
+    monkeypatch.chdir(tmp_path)
+    exec(compile(report.script(), "script", "exec"), {})
+    left = {r.test for r in check(tmp_path / "t.clean.csv", "left").findings}
+    assert left - {"codes_as_numbers"} == set()  # the zeros are safe in the clean file, but the next reader has to know as well
+
+
+def test_every_finding_has_words_and_the_shown_code_runs(tmp_path):
+    for fault, _ in FAULTS:
+        d = clean()
+        fault(d)
+        report = report_of(d, tmp_path)
+        for r in report.findings:
+            for lang in UI:
+                assert len(tell(r, lang, "left")) >= 10
+            lines = code(r, report.sample, "left")
+            if lines and r.test not in ("class_balance", "codes_as_numbers", "same_group"):
+                exec(lines, {"pd": pd, "df": pd.read_csv(tmp_path / "t.csv")})
+
+
+def test_what_a_leak_is_worth(tmp_path):
+    d = clean()
+    leak(d)
+    r = report_of(d, tmp_path)["answer_leak"]
+    assert r.level == 2 and r.details["found"] == ["exit_interview"] and r.details["with"] > 95 and r.details["without"] < 50
+
+
+def test_a_strong_honest_column_is_no_leak(tmp_path):
+    r = np.random.default_rng(0)
+    d = clean()
+    for i in range(3):  # three columns that all know a lot: that is a good table, not a leak
+        d[f"exam_{i}"] = (d["left"] * 3 + r.normal(0, 0.8, N)).round(3)
+    assert "answer_leak" not in flags(d, tmp_path)
+
+
+def test_a_column_of_unique_values_is_no_leak(tmp_path):
+    d = clean()
+    d["passport"] = [f"P{i:06}" for i in np.random.default_rng(0).permutation(N)]
+    assert flags(d, tmp_path) == {}
+
+
+def test_misspellings_and_words_that_only_look_alike():
+    from bloodwork.table import _typos
+
+    def typos(**words):
+        return _typos({w.replace("_", " "): (k, w) for w, k in words.items()})
+
+    assert typos(january=12, jnauary=1) == {"jnauary": "january"}
+    assert typos(united_kingdom=900, united_kingdon=22) == {"united kingdon": "united_kingdom"}
+    assert typos(best_chefs=300, bset_chefs=5) and typos(screening_1=40, srceening_1=2)
+    assert not typos(bronze_age_IA=500, bronze_age_IB=3) and not typos(customer=400, customers=4) and not typos(model_1=300, model_2=1)
+    assert not typos(inland=6551, island=5) and not typos(county=209, country=6) and typos(district=167, distict=2)
+
+
+def test_copies_are_told_from_look_alikes():
+    r = np.random.default_rng(0)
+    few = pd.DataFrame(
+        {"sex": r.choice(["m", "f"], N), "class": r.integers(1, 4, N), "children": r.poisson(1, N), "alone": r.integers(0, 2, N)}
+    )
+    natural = check(few)["duplicate_rows"]
+    assert natural.value > 0.5 and natural.level == 0
+    d = clean()
+    copied = check(pd.concat([d, d.iloc[:3]]))["duplicate_rows"]
+    assert copied.details["rows"] == 3 and copied.level == 1
+
+
+def test_measurements_in_a_table_with_copies_are_no_twins():
+    """The credit card fraud data: 28 unrelated columns, all nearly unique, and some rows copied."""
+    d = pd.DataFrame(np.random.default_rng(0).normal(size=(N, 8)), columns=list("abcdefgh"))
+    assert [x.test for x in check(pd.concat([d, d.iloc[:40]])).findings] == ["duplicate_rows"]
+
+
+def test_long_numbers_stay_apart(tmp_path):
+    d = clean().assign(tweet=[1234567890123456000 + i for i in range(N)])
+    assert "duplicate_rows" not in flags(d[["tweet", "left"]].assign(left=1), tmp_path, target=None)
+    d["tweet"] = d["tweet"].astype(object)
+    d.loc[0, "tweet"] = None
+    assert "codes_as_numbers" in flags(d, tmp_path)
+
+
+def test_ordinary_numbers_are_no_blanks():
+    r = np.random.default_rng(0)
+    d = pd.DataFrame(
+        {
+            "degrees": r.normal(11, 6, N).round(),
+            "rating": r.integers(-2, 3, N),
+            "balance": r.integers(-1, 60, N),
+            "age": r.integers(18, 100, N),
+            "price": r.choice([5, 9, 15, 29, 49, 99], N),
+            "change": r.integers(-9, 10, N),
+        }
+    )
+    assert check(d)["disguised_blanks"].value == 0
+
+
+def test_long_tails_are_no_strays():
+    found = 0
+    for seed in range(20):
+        r = np.random.default_rng(seed)
+        d = pd.DataFrame({"income": r.lognormal(10, 1.2, 3000).round(), "town": (1000 * (1 + r.pareto(1.5, 3000))).round()})
+        found += check(d)["stray_values"].value > 0
+    assert found <= 1
+
+
+def test_contradictions_give_the_ceiling():
+    r = np.random.default_rng(0)
+    d = pd.DataFrame({"a": r.integers(0, 3, N), "b": r.integers(0, 3, N), "y": r.integers(0, 2, N)})
+    found = check(d, "y")["contradictions"]
+    best = d.groupby(["a", "b"]).y.agg(lambda s: s.value_counts().iloc[0]).sum() / N
+    assert found.details["ceiling"] == pytest.approx(best) and found.level == 2
+
+
+def test_wrong_answers_are_pointed_at():
+    r = np.random.default_rng(0)
+    x = r.normal(size=(N, 4))
+    y = (x[:, 0] + x[:, 1] > 0).astype(int)
+    keep = np.abs(x[:, 0] + x[:, 1]) > 0.4
+    d = pd.DataFrame(x[keep], columns=list("abcd")).assign(y=y[keep])
+    wrong = d.sample(25, random_state=1).index
+    d.loc[wrong, "y"] = 1 - d.loc[wrong, "y"]
+    found = check(d, "y")["wrong_answers"]
+    assert found.level == 1 and len(set(found.details["at"][:10]) & set(wrong)) >= 9 and len(set(found.details["at"]) & set(wrong)) >= 18
+    d.loc[wrong, "y"] = 1 - d.loc[wrong, "y"]
+    assert not check(d, "y")["wrong_answers"].level
+
+
+def test_wrong_answers_when_the_answer_is_a_number():
+    r = np.random.default_rng(0)
+    x = r.normal(size=(N, 3))
+    d = pd.DataFrame(x, columns=list("abc")).assign(price=np.exp(3 + x[:, 0] + 0.5 * x[:, 1] + r.normal(0, 0.2, N)).round(2))
+    assert not check(d, "price")["wrong_answers"].level
+    wrong = d.sample(40, random_state=1).index
+    d.loc[wrong, "price"] = r.permutation(d.price.to_numpy())[:40]
+    found = check(d, "price")["wrong_answers"]
+    assert found.level == 1 and len(set(found.details["at"][:10]) & set(wrong)) >= 9 and isinstance(found.details["says"][0][1], float)
+    d["price"] = r.permutation(d.price.to_numpy())  # nobody can tell wrong from right here, and the report says so
+    assert check(d, "price")["wrong_answers"].details["sees"] == "nothing"
+
+
+# ---------- what the columns mean ----------
+
+
+def test_names_are_split_into_words():
+    same = [words_of(x) for x in ("customer_id", "customerID", "Customer ID", "customer.id")]
+    assert all(x == ["customer", "id"] for x in same)
+    assert [words_of(x) for x in ("DOĞUM_TARİHİ", "pct female", "Alcohol%", "HTTPServer", "age5to14")] == [
+        ["doğum", "tarihi"],
+        ["pct", "female"],
+        ["alcohol", "%"],
+        ["http", "server"],
+        ["age", "5", "to", "14"],
+    ]
+
+
+def test_a_name_counts_only_when_the_values_agree():
+    r = np.random.default_rng(0)
+    for name, values, count in (
+        ("age", np.r_[r.integers(18, 90, N - 1), 250], 1),
+        ("age", r.integers(200, 900, N), 0),
+        ("wage", r.normal(1.5, 0.8, N), 0),
+        ("price", np.r_[r.gamma(5, 10, N - 2) + 5, -20, -35], 2),
+        ("price_change", np.r_[r.gamma(5, 10, N - 2) + 5, -20, -35], 0),
+        ("lat", np.r_[r.uniform(30, 50, N - 1), 99.9], 0),
+        ("latitude", np.r_[r.uniform(30, 50, N - 1), 99.9], 1),
+        ("house age", np.r_[r.integers(1, 120, N - 1), 160], 0),
+        ("NumWebVisitsMonth", np.r_[r.integers(1, 12, N - 2), 14, 20], 0),
+        ("age_in_years", np.r_[r.integers(18, 90, N - 1), 250], 1),
+        ("duration_hours", np.r_[r.integers(1, 24, N - 2), 30, 48], 0),
+        ("pct_children", np.r_[r.uniform(5, 99, N - 1), 140], 1),
+        ("year_born", np.r_[r.integers(1900, 2020, N - 1), 201], 1),
+        ("year_born", np.r_[r.integers(1400, 2020, N - 1), 925], 0),
+    ):
+        assert check(pd.DataFrame({name: values, "x": r.normal(size=N)}))["impossible_values"].value == count, name
+
+
+def test_a_column_that_runs_to_infinity():
+    r = np.random.default_rng(0)
+    d = pd.DataFrame(
+        {"start": r.integers(0, 90, N), "end": np.where(r.random(N) < 0.1, np.inf, r.integers(90, 200, N)), "x": r.normal(size=N)}
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        report = check(d)
+        assert "199" in report.html() or "198" in report.html()
+        assert '"end": ' in report.question() and "inf" not in report.question()
+
+
+def test_how_the_columns_were_read():
+    r = np.random.default_rng(0)
+    d = pd.DataFrame(
+        {"pool_area": np.r_[np.zeros(N - 3), 300, 410, 520], "total_price_of_stay": r.integers(100, 900, N), "x": r.normal(size=N)}
+    )
+    page = check(d, notes={"x": {"known": "after", "means": "a score <b>"}}).html()
+    assert (
+        "nearly always 0" in page
+        and "total_<wbr>price_<wbr>of_<wbr>stay" in page
+        and "a score &lt;b&gt;" in page
+        and "with the answer or later" in page
+    )
+    assert "neredeyse hep 0" in check(d, lang="tr").html()
+
+
+def test_notes_that_speak_of_another_unit():
+    r = np.random.default_rng(0)
+    d = pd.DataFrame({"share": r.uniform(0, 100, N), "humidity": np.r_[r.uniform(20, 99, N - 3), 100.00001, 128, 140]})
+    found = check(d, notes={"share": {"lowest": 0, "highest": 1}})
+    lines = code(found["impossible_values"], found.sample)
+    assert "another unit" in tell(found["impossible_values"], "en") and "share" not in lines  # a column is not blanked on such a word
+    space = {"df": d.copy(), "pd": pd}
+    exec(lines, space)
+    assert space["df"].humidity.isna().sum() == 2 and space["df"].share.notna().all()  # and a rounding error stays
+
+
+def rule(d, kind):
+    r = check(d)["broken_rules"]
+    return next((x for x in r.details["rules"] + r.details["kept"] if x["kind"] == kind), None), r
+
+
+def test_an_order_by_coincidence_is_no_rule():
+    r = np.random.default_rng(0)
+    d = pd.DataFrame(
+        {
+            "founded": pd.Timestamp("1990-01-01") + pd.to_timedelta(r.integers(0, 8900, N), unit="D"),
+            "visited": pd.Timestamp("2014-01-01") + pd.to_timedelta(r.integers(0, 900, N), unit="D"),
+            "x": r.normal(size=N),
+        }
+    )
+    assert 0 < (d.founded > d.visited).sum() < 0.02 * N
+    found = check(d)["broken_rules"]
+    assert not found.level and not found.details["kept"]
+    found = check(d.rename(columns={"founded": "birth_date"}))["broken_rules"]  # nobody is born after the visit
+    assert found.value == (d.founded > d.visited).sum()
+
+
+def test_one_finding_for_one_cell():
+    r = np.random.default_rng(0)
+    town = r.integers(0, 40, N)
+    d = pd.DataFrame(
+        {
+            "year": r.integers(1990, 2020, N),
+            "town": [f"T{x}" for x in town],
+            "region": np.array(["North", "South", "East", "West"], dtype=object)[np.arange(40) % 4][town],
+        }
+    )
+    d.loc[rows(d, 3), "year"], d.loc[rows(d, 6), "region"] = 0, "unknown"
+    found = {r.test for r in check(d).findings}
+    assert found == {"impossible_values", "disguised_blanks"}  # no suspicious zeros, and "unknown" is no other region
+
+
+def test_rules_that_the_table_keeps():
+    r = np.random.default_rng(0)
+    height, weight = r.normal(1.7, 0.1, N).round(2), r.normal(75, 12, N).round(1)
+    d = pd.DataFrame({"weight": weight, "height": height, "bmi": (weight / height**2).round(1), "note": r.normal(size=N)})
+    found, whole = rule(d, "product")
+    assert (
+        found["columns"][0] == "bmi"
+        and dict(zip(found["columns"][1:], found["weights"])) == {"weight": 1, "height": -2}
+        and not whole.level
+    )  # rounding breaks no rule
+    d.loc[17, "bmi"] = 51.2
+    found, whole = rule(d, "product")
+    assert found["at"] == [17] and whole.level == 1 and found["should"] == pytest.approx(weight[17] / height[17] ** 2)
+    d = pd.DataFrame({"a": r.integers(0, 50, N), "b": r.integers(0, 90, N), "c": r.poisson(3, N)}).assign(total=lambda x: x.a + x.b + x.c)
+    d.loc[[3, 8], "total"] += [5, -4]
+    found, whole = rule(d, "sum")
+    assert found["columns"][0] == "total" and set(found["columns"][1:]) == set("abc") and found["at"] == [3, 8]
+    share = pd.DataFrame(r.dirichlet((3, 4, 5), N) * 100, columns=list("abc")).assign(size=r.integers(100, 900, N))
+    share = share.assign(both=share.a + share.b).round()  # whole percentages, rounded one by one
+    assert not check(share)["broken_rules"].level
+    low = r.normal(10, 5, N).round(1)
+    d = pd.DataFrame({"temp_min": low, "temp_max": low + r.gamma(3, 2, N).round(1) + 0.1})
+    d.loc[5, ["temp_min", "temp_max"]] = [21.0, 12.5]
+    found, whole = rule(d, "order")
+    assert found["columns"] == ["temp_min", "temp_max"] and found["at"] == [5]
+
+
+def test_a_column_that_decides_another():
+    r = np.random.default_rng(0)
+    town = r.integers(0, 30, N)
+    d = pd.DataFrame({"town": [f"town {x}" for x in town], "land": np.array(["A", "B", "C"])[town % 3]})
+    assert rule(d, "decides")[0]["columns"] == ["town", "land"] and not check(d)["broken_rules"].level
+    d.loc[[2, 40], "land"] = ["Z", "Q"]
+    found, whole = rule(d, "decides")
+    assert found["at"] == [2, 40] and found["should"] == "ABC"[town[2] % 3]
+    d["land"] = np.where(r.random(N) < 0.2, r.choice(list("ABC"), N), d.land)  # mostly is not nearly always
+    assert rule(d, "decides")[0] is None
+
+
+def test_the_question_gives_no_row_away(tmp_path):
+    d = clean().assign(
+        name=[f"Person {i}" for i in range(N)], mail=[f"p{i}@example.com" for i in range(N)], rare=["usual"] * (N - 1) + ["Ada Lovelace"]
+    )
+    d.loc[0, "pay"] = 987654
+    text = ask(d, "left")
+    assert all(f'"{c}"' in text for c in d.columns) and "Ankara" in text and "before" in text
+    assert not any(x in text for x in ("Person 1", "example.com", "Ada Lovelace", "987654", "990000"))
+    assert "known" not in ask(d.drop(columns="left")) and "Sütunlar" in ask(d, "left", "tr")
+
+
+ANSWER = """Sure! Here is what I think:
+```json
+{"age": {"known": "before", "lowest": 18, "highest": 70, "means": "age in years"}, "Exit Interview": {"known": "AFTER", "lowest": null}, "salary": {"known": "before"},}
+```
+Tell me if you need more."""
+
+
+def test_notes_teach_the_columns(tmp_path):
+    d = clean()
+    leak(d)
+    d.loc[[1, 2], "age"] = [12, 88]
+    before = check(d, "left", notes={"exit_interview": {"known": "before"}})
+    assert not before["answer_leak"].level and before["answer_leak"].value > 0.99  # strong, but known in time
+    (tmp_path / "notes.txt").write_text(ANSWER, encoding="utf-8")
+    for notes in (ANSWER, tmp_path / "notes.txt", str(tmp_path / "notes.txt")):
+        r = check(d, "left", notes=notes)
+        assert r["known_too_late"].level == 2 and r["known_too_late"].details["found"] == ["exit_interview"] and not r["answer_leak"].level
+        assert r["signal"].value < 60 and r.unknown == ["salary"] and "salary" in r.text()
+        assert {f[0]: f[4] for f in r["impossible_values"].details["columns"]}[
+            "age"
+        ] >= 2 and "drop(columns=['exit_interview'])" in r.script()
+        assert "age in years" in r.html() and json.loads(r.json())["read"][0]["means"] == "age in years"
+    for bad in ('{"age": 5}', '{"age": {"lowest": 0}', "no such file.json"):
+        with pytest.raises((ValueError, FileNotFoundError)):
+            check(d, "left", notes=bad)
+
+
+def test_a_question_goes_away_once_it_is_answered():
+    d = clean()
+    late_name(d)
+    asked = check(d, "left")["known_too_late"]
+    assert asked.level == 1 and asked.details["asked"] == ["closing_reason"] and asked.details["with"] - asked.details["without"] >= 10
+    assert not check(d, "left", notes={"closing_reason": {"known": "before"}})["known_too_late"].level
+    assert check(d, "left", notes={"closing_reason": {"known": "after"}})["known_too_late"].details["found"] == ["closing_reason"]
+
+
+def test_the_answer_as_a_sum_and_as_a_product():
+    r = np.random.default_rng(0)
+    a, b, c = r.gamma(3, 10, N), r.gamma(3, 20, N), r.normal(size=N)
+    d = pd.DataFrame({"casual": a, "registered": b, "wind": c, "rides": a + b})
+    found = check(d, "rides")["formula_leak"]
+    assert (
+        found.level == 2
+        and set(found.details["found"]) == {"casual", "registered"}
+        and "rides = registered + casual" in tell(found, "en", "rides")
+    )
+    d["rides"] = a * b
+    assert "rides = " in tell(check(d, "rides")["formula_leak"], "tr", "rides")
+    d["rides"] = a + b + r.normal(0, 15, N)
+    assert check(d, "rides")["formula_leak"].level == 0
+
+
+def test_units_beside_the_number():
+    r = np.random.default_rng(0)
+    d = pd.DataFrame(
+        {
+            "rooms": [f"{x} room" + "s" * int(x > 1) for x in r.integers(1, 6, N)],
+            "minutes": [f"{x} min" for x in r.integers(50, 180, N - 2)] + ["1 hr 34 min", "2 hr 5 min"],
+            "street": [f"{x} {r.choice(['Main St', 'Elm St', 'Oak Rd', 'High St', 'Park Av'])}" for x in r.integers(1, 99, N)],
+        }
+    )
+    report = check(d)
+    rooms, minutes, street = report.sample.columns
+    assert (
+        rooms.is_number
+        and minutes.is_number
+        and not street.is_number
+        and not street.units
+        and minutes.strangers == ["1 hr 34 min", "2 hr 5 min"]
+    )
+    space = {"df": d.copy(), "pd": pd}
+    exec(code(report["mixed_columns"], report.sample), space)
+    assert space["df"].minutes.isna().sum() == 2 and space["df"].rooms.max() == 5  # and not 134 minutes
+
+
+@pytest.mark.parametrize(
+    "values, number, units",
+    [
+        (["1 kg", "2 kg", "5 lbs", "20 lbs"], False, True),
+        (["90 min", "101 min", "1 Season", "2 Seasons"], False, True),
+        (["€1.2M", "€3.4M", "€900K", "€750K"], False, True),
+        (["1Story", "2Story", "1.5Fin", "2.5Unf"], False, False),
+        (["1st", "2nd", "3rd", "4th"], False, False),
+        (["3ar", "3br", "3cr", "5ar"], False, False),
+        (["38 S", "40 M", "42 L", "44 M"], False, False),
+        (["2:Med", "1:Sm", "3:Lg", "4:Xl"], False, False),
+        (["0_no", "0_no", "0_no", "0_no"], False, False),
+        (["5'4\"", "5'11\"", "6'0\"", "6'2\""], False, False),
+        (["6' 0\"", "5' 9\"", "5' 10\"", "6' 1\""], False, False),
+        (['71"', '72"', '70"', '68"'], True, False),
+        (["10,000+", "500+", "1,000+", "50+"], True, False),
+        (["1'200'000", "3'400'000", "900'000", "12'000"], True, False),
+        (["155 lbs.", "170 lbs.", "135 lbs.", "120 lbs."], True, False),
+    ],
+    ids=lambda v: v[0] if isinstance(v, list) else "",
+)
+def test_what_may_stand_behind_a_number(values, number, units):
+    c = Sample(pd.DataFrame({"a": np.random.default_rng(0).choice(values, 200)})).columns[0]
+    assert (c.is_number, bool(c.units)) == (number, units)
+
+
+def test_the_same_people_on_both_sides():
+    r = np.random.default_rng(0)
+    who = np.repeat(np.arange(120), 8)
+    looks = r.normal(size=(120, 6))
+    d = pd.DataFrame(looks[who] + r.normal(0, 0.05, (960, 6)), columns=list("abcdef")).assign(
+        patient=[f"P{i:03}" for i in who], ill=r.integers(0, 2, 120)[who]
+    )
+    found = check(d.sample(frac=1, random_state=0), "ill")["same_group"]
+    assert found.level == 2 and found.details["column"] == "patient" and found.details["met"] > 90 and found.details["new"] < 40
+
+
+def test_the_code_that_keeps_people_apart():
+    pytest.importorskip("sklearn")
+    r = np.random.default_rng(0)
+    who = np.repeat(np.arange(100), 10)
+    d = pd.DataFrame({"patient": [f"P{i}" for i in who], "a": r.normal(size=N), "y": r.integers(0, 2, 100)[who]})
+    report = check(d, "y")
+    space = {"df": d}
+    exec(code(report["same_group"], report.sample, "y"), space)
+    assert len(space["train"]) and len(space["test"]) and not set(space["train"].patient) & set(space["test"].patient)
+
+
+def test_asked_about_the_future():
+    r = np.random.default_rng(0)
+    t = np.arange(N)
+    d = pd.DataFrame(
+        {
+            "day": pd.date_range("2020-01-01", periods=N).strftime("%d/%m/%Y"),
+            "sales": 100 + 0.5 * t + r.normal(0, 5, N),
+            "stock": 80 + 0.5 * t + r.normal(0, 90, N),
+            "staff": 9 + 0.1 * t + r.normal(0, 20, N),
+        }
+    )
+    d = d.sample(frac=1, random_state=0)
+    assert check(d, "sales")["time_order"].level == 2
+
+
+def test_no_signal():
+    r = np.random.default_rng(0)
+    d = pd.DataFrame(r.normal(size=(N, 4)), columns=list("abcd")).assign(y=r.integers(0, 2, N))
+    assert [x.test for x in check(d, "y").findings] == ["signal"]
+
+
+def test_two_files(tmp_path):
+    d = clean()
+    a, b = d.iloc[:700].copy(), d.iloc[700:].copy()
+    assert flags(a, tmp_path, test=b) == {}
+    assert set(flags(a, tmp_path, test=pd.concat([b, a.iloc[:100]]))) == {"shared_rows"}
+    c = b.copy()
+    c.loc[c.index[:20], "city"] = "Tokyo"
+    assert set(flags(a, tmp_path, test=c)) == {"new_categories"}
+    assert set(flags(a, tmp_path, test=b.assign(age=b.age + 15))) == {"drift"}
+    c = b.copy()
+    c.loc[c.index[::2], "pay"] = np.nan
+    assert set(flags(a, tmp_path, test=c)) == {"drift"}
+    assert set(flags(a, tmp_path, test=b.drop(columns=["pay", "left"]))) == {"unmatched_columns"}
+    assert set(flags(a, tmp_path, test=b.assign(visits="v" + b.visits.astype(str)))) == {"unmatched_columns"}
+    # no column has moved, but they no longer go together: pay follows age in one file and not in the other
+    a, b = a.assign(pay=(a.age * 900).round()), b.assign(pay=(b.age.sample(frac=1, random_state=0) * 900).round().to_numpy())
+    assert "told_apart" in flags(a, tmp_path, test=b) and "drift" not in flags(a, tmp_path, test=b)
+
+
+def test_the_same_people_and_the_future_in_both_files():
+    r = np.random.default_rng(0)
+    who = np.repeat(np.arange(200), 5)
+    d = pd.DataFrame(
+        {"patient": [f"P{i}" for i in who], "a": r.normal(size=N), "b": r.normal(size=200)[who], "y": r.integers(0, 2, 200)[who]}
+    ).sample(frac=1, random_state=1)
+    report = check(d[:700].reset_index(drop=True), "y", d[700:].reset_index(drop=True))
+    assert report["shared_groups"].level and report["shared_groups"].value > 0.9
+    train, test = d[:700], d[700:]
+    space = {"train": train, "test": test}
+    exec(code(report["shared_groups"], report.sample), space)
+    assert not set(space["train"].patient) & set(test.patient)
+    cut = d[d.patient < "P5"], d[d.patient >= "P5"]
+    assert "shared_groups" not in {x.test for x in check(*(cut[0], "y", cut[1])).findings}
+
+    t = np.arange(N)
+    d = pd.DataFrame(
+        {
+            "day": pd.date_range("2020-01-01", periods=N).strftime("%Y-%m-%d"),
+            "a": r.normal(size=N),
+            "price": 0.05 * t + r.normal(0, 4, N),
+            "stock": 80 + 0.5 * t + r.normal(0, 90, N),
+            "staff": 9 + 0.1 * t + r.normal(0, 20, N),
+        }
+    )
+    mixed = d.sample(frac=1, random_state=1)
+    report = check(mixed[:700].reset_index(drop=True), "price", mixed[700:].reset_index(drop=True))
+    assert report["time_overlap"].level and 0.4 < report["time_overlap"].value < 0.6
+    space = {"train": mixed[:700], "test": mixed[900:], "pd": pd}
+    exec(code(report["time_overlap"], report.sample), space)
+    assert space["train"].day.max() < mixed[900:].day.min()
+    assert check(d[:700], "price", d[700:].reset_index(drop=True))["time_overlap"].value == 0
+
+
+def test_personal_data(tmp_path):
+    from bloodwork.personal import card, iban, national
+
+    assert card("4111 1111 1111 1111") and not card("4111 1111 1111 1112")  # the numbers payment firms give out for trying
+    assert iban("GB82 WEST 1234 5698 7654 32") and not iban("GB82 WEST 1234 5698 7654 33")
+    assert national("10000000146") and not national("10000000147")  # examples from public documents
+    d = clean()
+    d["contact"] = [f"person{i}@example.com" for i in range(N)]
+    d["note"] = np.where(np.arange(N) % 100 == 0, "write to me at someone@example.org, thanks", "fine")
+    report = report_of(d, tmp_path)
+    assert {r.test for r in report.findings} == {"personal_data"} and [f[:2] for f in report["personal_data"].details["columns"]] == [
+        ["contact", "email"],
+        ["note", "inside"],
+    ]
+    space = {"pd": pd, "df": d}
+    exec(code(report["personal_data"], report.sample), space)
+    assert "@" not in space["df"].to_csv() and space["df"].contact.nunique() == N
+
+
+@pytest.mark.parametrize(
+    "name, write",
+    [
+        ("semi.csv", lambda d, p: d.to_csv(p, index=False, sep=";")),
+        ("t.tsv", lambda d, p: d.to_csv(p, index=False, sep="\t")),
+        ("w.csv", lambda d, p: d.to_csv(p, index=False, encoding="utf-16")),
+        ("w2.csv", lambda d, p: d.to_csv(p, index=False, encoding="utf-16-le")),
+        ("tr.csv", lambda d, p: d.assign(city="Muğla").to_csv(p, index=False, encoding="cp1254")),
+        ("t.csv.gz", lambda d, p: d.to_csv(p, index=False)),
+        ("t.jsonl", lambda d, p: d.to_json(p, orient="records", lines=True)),
+        ("t.json", lambda d, p: d.to_json(p, orient="records")),
+        ("bom.csv", lambda d, p: d.to_csv(p, index=False, encoding="utf-8-sig")),
+        ("t.parquet", lambda d, p: d.to_parquet(p)),
+        ("t.xlsx", lambda d, p: d.to_excel(p, index=False)),
+    ],
+)
+def test_file_kinds(name, write, tmp_path, monkeypatch):
+    if name.endswith((".parquet", ".xlsx")):
+        pytest.importorskip("pyarrow" if name.endswith("parquet") else "openpyxl")
+    write(clean(), tmp_path / name)
+    s = check(tmp_path / name, "left").sample
+    assert (s.n, len(s.columns), s.columns[0].name) == (N, 6, "age")
+    assert name != "tr.csv" or list(s.by_name["city"].texts) == ["Muğla"]
+    monkeypatch.chdir(tmp_path)  # and the line in the repair script reads it the same way
+    space = {"pd": pd}
+    exec(reading(s), space)
+    assert space["df"].shape == (N, 6) and list(space["df"].columns) == list(clean().columns)
+
+
+@pytest.mark.parametrize("name", ["t.csv", "t.json", "t.json.gz", "t.xlsx"])
+def test_codes_survive_in_every_kind_of_file(name, tmp_path, monkeypatch):
+    if name.endswith("xlsx"):
+        pytest.importorskip("openpyxl")
+    d = clean()
+    leading_zeros(d)
+    monkeypatch.chdir(tmp_path)
+    getattr(d, {"csv": "to_csv", "json": "to_json", "xlsx": "to_excel"}[name.split(".")[1]])(
+        name, **({"orient": "records"} if "json" in name else {"index": False})
+    )
+    report = check(name, "left")
+    assert [r.test for r in report.findings] == ["codes_as_numbers"]
+    space = {"pd": pd}
+    exec(code(report["codes_as_numbers"], report.sample), space)
+    assert list(space["df"]["zip"]) == list(d["zip"])
+
+
+def test_json_with_one_record_per_line(tmp_path, monkeypatch):
+    clean().to_json(tmp_path / "t.json", orient="records", lines=True)
+    monkeypatch.chdir(tmp_path)
+    space = {"pd": pd}
+    exec(reading(check("t.json").sample), space)
+    assert space["df"].shape == (N, 6)
+    (tmp_path / "t.json").write_text('{"status": "ok"}')
+    with pytest.raises(ValueError, match="does not hold a table"):
+        check("t.json")
+
+
+def test_years_as_column_names(tmp_path, monkeypatch):
+    pytest.importorskip("openpyxl")
+    monkeypatch.chdir(tmp_path)
+    d = pd.DataFrame({"country": [f"c{i}" for i in range(60)], 2019: -999, 2020: range(60)})
+    d.loc[5:, 2019] = range(55)
+    with pd.ExcelWriter("t.xlsx") as book:
+        d.to_excel(book, sheet_name="a", index=False)
+        d.to_excel(book, sheet_name="b", index=False)
+    report = check("t.xlsx")
+    assert "2 sheets" in report.text() and report["disguised_blanks"].details["columns"][0][0] == "2019"
+    space = {}
+    exec(report.script(), space)
+    assert space["df"]["2019"].isna().sum() == 5
+
+
+def test_a_picture_is_no_table(tmp_path):
+    (tmp_path / "photo.csv").write_bytes(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0")
+    with pytest.raises(ValueError, match="not a table"):
+        check(tmp_path / "photo.csv")
+
+
+def test_the_page_holds_the_current_package():
+    tools = Path(__file__).parent.parent / "tools"
+    if not tools.exists():
+        pytest.skip("only in the repository")
+    space = {"__file__": str(tools / "build_page.py"), "__name__": "page"}
+    exec((tools / "build_page.py").read_text(encoding="utf-8"), space)
+    assert (tools.parent / "docs" / "index.html").read_text(encoding="utf-8") == space["page"](), "run python tools/build_page.py"
+
+
+def test_file_without_names(tmp_path):
+    p = tmp_path / "t.csv"
+    clean().to_csv(p, index=False, header=False)
+    s = check(p, "column_6").sample
+    assert s.unnamed and s.n == N
+    pd.DataFrame({"country": ["a", "b"], "2019": [1, 2], "2020": [3, 4]}).to_csv(p, index=False)
+    assert [c.name for c in check(p).sample.columns] == ["country", "2019", "2020"]
+
+
+def test_broken_rows_are_counted(tmp_path):
+    p = tmp_path / "t.csv"
+    clean().to_csv(p, index=False)
+    p.write_text(p.read_text() + "1,2,3,4,5,6,7,8\n")
+    report = check(p, "left")
+    assert report.sample.n == N and "1 rows had too many cells" in report.text()
+
+
+@pytest.mark.parametrize(
+    "content", ["a,b\n", "a,b\n1,2\n", "a\n1\n2\n", "a,b\n,\n,\n", "a,a\n1,1\n2,2\n", 'a;b\n"x;y";2\n', "\n\na,b\n1,2\n"]
+)
+def test_tiny_files_do_not_crash(content, tmp_path):
+    (tmp_path / "t.csv").write_text(content)
+    check(tmp_path / "t.csv").html()
+
+
+def odd_frames():
+    i = np.arange(60)
+    yield pd.DataFrame({"a": pd.array([None, *range(1, 60)], dtype="Int64"), "b": i % 7})
+    yield pd.DataFrame({"a": pd.Categorical(list("abc") * 20), "b": i})
+    yield pd.DataFrame({"a": i % 2 == 0, "b": pd.date_range("2020", periods=60)})
+    yield pd.DataFrame({"a": [[1, 2]] * 60, "b": [{"x": 1}] * 60})
+    yield pd.DataFrame({"a": pd.to_timedelta(i, unit="h"), "b": pd.period_range("2020", periods=60, freq="D")})
+    yield pd.DataFrame(np.c_[i, i % 3], columns=["a", "a"])
+    yield pd.DataFrame(np.c_[i, i % 3], columns=pd.MultiIndex.from_tuples([("x", 1), ("x", 2)]))
+    yield pd.DataFrame(np.c_[i % 5, i % 3])
+    yield pd.DataFrame({"a": [], "b": []})
+    yield pd.DataFrame({"a": [np.inf, -np.inf, *range(58)], "b": i + 1j})
+    yield pd.DataFrame({"a": [1, "x", None, 2.5] * 15, "b": [None] * 60})
+
+
+@pytest.mark.parametrize("frame", list(odd_frames()), ids=str)
+def test_odd_frames_do_not_crash(frame):
+    for target in [None, *(str(c) for c in frame.columns)]:
+        try:
+            report = check(frame, target)
+        except KeyError:
+            assert target not in {str(c) for c in frame.columns}
+            continue
+        for lang in UI:
+            report.lang = lang
+            report.html(), report.text(), report.json(), report.script()
+
+
+def test_command(tmp_path, capsys):
+    d = clean()
+    leak(d)
+    f = tmp_path / "t.csv"
+    d.to_csv(f, index=False)
+    assert main([str(f), "-t", "left"]) == 0
+    assert "Answer leak" in capsys.readouterr().out
+    assert main([str(f), "-t", "left", "--strict", "--json", "--html", str(tmp_path / "r.html"), "--repair", str(tmp_path / "r.py")]) == 1
+    assert (
+        json.loads(capsys.readouterr().out)["critical"] == 1
+        and (tmp_path / "r.html").exists()
+        and "drop(columns=['exit_interview'" in (tmp_path / "r.py").read_text()
+    )
+    assert main([str(f), "-t", "left", "--ask"]) == 0
+    (tmp_path / "n.json").write_text('{"exit_interview": {"known": "after"}}')
+    assert (
+        "exit_interview" in capsys.readouterr().out
+        and main([str(f), "-t", "left", "--notes", str(tmp_path / "n.json"), "--lang", "tr"]) == 0
+    )
+    assert "Sonradan bilinen sütun" in capsys.readouterr().out
+    before = f.read_bytes()
+    for bad in (
+        ["nope.csv"],
+        [str(f), "--notes", "nope.json"],
+        [str(f), "--notes", str(f)],
+        [str(f), "-t", "nope"],
+        [],
+        [str(f), "--repair", str(f)],
+        [str(f), "--html", str(f)],
+        [str(f), "--demo"],
+        [str(tmp_path)],
+    ):
+        with pytest.raises(SystemExit) as e:
+            main(bad)
+        assert e.value.code == 2
+    assert f.read_bytes() == before
+
+
+def test_the_demo_shows_what_it_should(tmp_path, monkeypatch):
+    found = {r.test for r in check(table(), TARGET).findings}
+    assert {
+        "answer_leak",
+        "duplicate_rows",
+        "disguised_blanks",
+        "zero_blanks",
+        "impossible_values",
+        "broken_rules",
+        "stray_values",
+        "capped_values",
+        "spelling_variants",
+        "broken_letters",
+        "mixed_columns",
+    } <= found
+    monkeypatch.chdir(tmp_path)
+    assert main(["--demo"]) == 0
+
+
+def test_nothing_leaves_the_computer(tmp_path):
+    """No part of the package may open a connection."""
+    clean().to_csv(tmp_path / "t.csv", index=False)
+    program = (
+        "import socket\ndef no(*a, **k): raise SystemExit('a connection!')\nsocket.socket.connect = no\nsocket.create_connection = no\n"
+        f"import bloodwork; r = bloodwork.check({str(tmp_path / 't.csv')!r}, 'left'); r.html(); r.script(); print('ok')"
+    )
+    assert subprocess.run([sys.executable, "-c", program], capture_output=True, text=True).stdout.strip() == "ok"
+
+
+def test_page_is_safe(tmp_path):
+    d = clean().rename(columns={"pay": "<script>alert(1)</script>"})
+    d["<b>x"] = "<img src=x onerror=alert(1)>"
+    html = check(d, "left").html()
+    assert "<script" not in html and "<img" not in html and "http" not in html
+
+
+def test_repair_script_cannot_be_tricked(tmp_path, monkeypatch):
+    """Names and values come from the file. They must stay text inside the script."""
+    d = clean().assign(**{"x']; import os; os.abort() #": "a\nimport os; os.abort()"})
+    d["y\nimport os; os.abort()"] = [1, 2] * (N // 2)
+    d["z"] = ["?\nimport os"] * 30 + ["b", "c"] * ((N - 30) // 2)
+    report = report_of(d, tmp_path)
+    monkeypatch.chdir(tmp_path)
+    exec(compile(report.script(), "script", "exec"), {})
+
+
+def test_same_result_every_time_and_in_any_order():
+    d = clean()
+    copies(d), zeros(d), spelling(d)
+    a = {r.test: (r.level, r.value) for r in check(d, "left").results}
+    assert a == {r.test: (r.level, r.value) for r in check(d, "left").results}
+    b = {r.test: r.level for r in check(d.sample(frac=1, random_state=3)[d.columns[::-1]], "left").results}
+    assert {k: v[0] for k, v in a.items()} == b
+
+
+def test_unbreak():
+    assert [unbreak(t) for t in ("GÃ¼ney", "MuÄŸla", "LumiÃƒÂ©re", "Güney", "POSPÍŠIL", "plain")] == [
+        "Güney",
+        "Muğla",
+        "Lumiére",
+        None,
+        None,
+        None,
+    ]
+    space = {"unicodedata": unicodedata}
+    exec(UNBREAK, space)  # the code in the report does the same as the test itself
+    for word in ("Güney", "İstanbul", "Áron", "Łódź", "POSPÍŠIL", "東京", "naïve “quote”", "plain", "½"):
+        for text in (
+            word,
+            word.encode().decode("latin-1"),
+            "".join(bytes([b]).decode("cp1252", "ignore") or chr(b) for b in word.encode()),
+        ):
+            assert space["unbreak"](text) == (unbreak(text) or text)
+    assert space["unbreak"](3.5) == 3.5
+
+
+def test_everything_is_there_in_both_languages():
+    tests = [t for p in PANELS.values() for t in p]
+    assert sorted(tests) == sorted(WEIGHT)
+    for lang in UI:
+        assert set(tests) <= set(NAMES[lang]) and set(tests) <= set(WHY[lang])
+    for words_ in (NAMES, SAY, WHY, UI, READ):
+        assert words_["en"].keys() == words_["tr"].keys()
+    assert reference()["datasets"] > 3000
