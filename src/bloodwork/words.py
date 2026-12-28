@@ -324,6 +324,7 @@ SAY = {
         "leak_after": "{c} is only filled in, or only differs, where the answer is {v}.",
         "leak_blank": "It is only filled in for one of the answers.",
         "with": "A test model scores {a} of 100 with it and {b} without it.",
+        "with_many": "A test model scores {a} of 100 with them and {b} without them.",
         "formula": "The answer can be calculated: {v}.",
         "together": "{a} and {b} do not know the answer alone, together they do.",
         "same_group": "{c} has {n} different values, each in about {k} rows. A test model scores {a} of 100 on values it has met before and {b} on new ones.",
@@ -420,6 +421,7 @@ SAY = {
         "leak_after": "{c} yalnızca cevabın {v} olduğu satırlarda dolu ya da farklı.",
         "leak_blank": "Yalnızca cevaplardan birinde dolu.",
         "with": "Deneme modeli bununla 100 üzerinden {a}, bunsuz {b} puan alıyor.",
+        "with_many": "Deneme modeli bunlarla 100 üzerinden {a}, bunlarsız {b} puan alıyor.",
         "formula": "Cevap hesaplanabiliyor: {v}.",
         "together": "{a} ve {b} cevabı tek başına bilmiyor, ikisi birlikte biliyor.",
         "same_group": "{c} sütununda {n} farklı değer var, her biri yaklaşık {k} satırda geçiyor. Deneme modeli daha önce gördüğü değerlerde 100 üzerinden {a}, ilk kez gördüklerinde {b} puan alıyor.",
@@ -671,7 +673,8 @@ def tell(r, lang, target=None):
     n, p, v, q = (lambda x: number(x, lang)), (lambda x: pct(x, lang)), (lambda x: value(x, lang)), quote
     some = lambda xs: _some(list(xs), lang)
     whole = lambda x: f"{x:.0f}"
-    exam = lambda: " " + say["with"].format(a=whole(d["with"]), b=whole(d["without"])) if "with" in d else ""
+    many = "_many" if len(d.get("found") or d.get("asked") or ()) > 1 else ""
+    exam = lambda: " " + say["with" + many].format(a=whole(d["with"]), b=whole(d["without"])) if "with" in d else ""
     if t == "emptiest_column":
         return some(say["blank"].format(c=c, p=p(x)) for c, x in d["columns"]) + "."
     if t == "disguised_blanks":

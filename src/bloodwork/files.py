@@ -11,6 +11,7 @@ import gzip
 import io
 import json
 import re
+import unicodedata
 import warnings
 import zipfile
 import zlib
@@ -172,16 +173,79 @@ def _would_lose(text, told):
 
 # ---------- how is it encoded? ----------
 
+# A file that is not UTF-8 says nowhere how it was written. Read the right way, it is full of the most common letters of a language
+COMMON = {
+    "cp1251": "оеаинтсрвлкм",
+    "koi8_r": "оеаинтсрвлкм",
+    "cp1253": "αοιετσνηυρπκ",
+    "cp1255": "יוהלאתרשבמדנ",
+    "cp1256": "اليومنرتبةدس",
+    "cp874": "านรอกเงมยลวด่้ีัิ",
+    "cp932": "のにはをたがでてとしれさいるもなかっらりこンスートルリアイラクシドレジタフロマバグコプ日本東京大阪府県市区町村山田中川小高木島井上年月人株式会社",
+    "euc_jp": "のにはをたがでてとしれさいるもなかっらりこンスートルリアイラクシドレジタフロマバグコプ日本東京大阪府県市区町村山田中川小高木島井上年月人株式会社",
+    "cp949": "이다는을의에가고하지한은서로도를자기대사시인그리나어아수있일스보정제부해라전주들장만구니상여원게면소마경우연과조세동안성김박최산울남북시",
+    "gb18030": "的一是不了在人有我他这中大来上国个到说们为子和你地出道也时年得就要下以生会自着去之过家学对可里后小心多天能好都日于起还发成事作当看文无开手十用主行方又如前所本见经面公同三老从动两长知民现分将外高意进法实回二理美点月明种全工情部正名定女力机等几业最间新"
+    "位因重电四第门相次东政海口使教西平真世气信北少关并内加化由代军产入先山五太水万市王李张刘陈杨赵黄周吴徐孙京广州深圳区县省路号",
+    "big5": "的一是不了在人有我他這中大來上國個到說們為子和你地出道也時年得就要下以生會自著去之過家學對可里後小心多天能好都日於起還發成事作當看文無開手十用主行方又如前所本見經面公同三老從動兩長知民現分將外高意進法實回二理美點月明種全工情部正名定女力機等幾業最間新"
+    "位因重電四第門相次東政海口使教西平真世氣信北少關並內加化由代軍產入先山五太水萬市林陳黃張李王吳劉蔡楊台灣北高雄中南縣區路號",
+}
+TWO = {"cp932", "euc_jp", "cp949", "gb18030", "big5"}  # two bytes for one letter. Text of another kind hardly ever fits into pairs
+LATIN = re.compile(r"[A-Za-z]")
+
+
+def _alone(text):
+    """Which share of the letters beyond ASCII does not touch a Latin letter? In Müller it does, in Москва it does not."""
+    at = [i for i, x in enumerate(text) if x > "\x7f" and (x.isalpha() or unicodedata.category(x) == "Mn")]
+    if not at:
+        return 0.0, []
+    touching = sum(bool(LATIN.search(text[max(0, i - 1) : i + 2])) for i in at)
+    return 1 - touching / len(at), [text[i] for i in at]
+
+
+def _by_letters(raw):
+    """The encoding in which the text makes most sense, when it is not written in Latin letters."""
+    raw = raw[: raw.rfind(b"\n") + 1] or raw
+    latin = _alone(raw.decode("cp1252", "replace").replace("\ufffd", "a"))[0] < 0.5
+    best, score = None, 0.45
+    for enc, common in COMMON.items():
+        if latin and enc not in TWO:
+            continue
+        try:
+            alone, letters = _alone(raw.decode(enc))
+        except UnicodeDecodeError:
+            continue
+        now = alone * sum(x in common for x in letters) / max(len(letters), 1)
+        now += 0.3 if enc in TWO else 0
+        if len(letters) >= 10 and now > score:
+            best, score = enc, now
+    return best
+
+
+def _latin(raw):
+    """Which of the encodings of Latin letters? They differ in a few places only."""
+    text = raw.decode("cp1252", "replace")
+    if len(re.findall(r"[A-Za-z][³¹¿ºª¾][a-z]", text)) >= 3:  # Ma³gorzata is Małgorzata
+        return "iso8859_2" if len(re.findall(r"[a-z][±¶]", text)) > len(re.findall(r"[a-z][¹œ]", text)) else "cp1250"
+    have = set(text)
+    if len(have & set("øšžý")) >= 2 and have & set("ìèù") or "õ" in have and len(have & set("áóúí")) >= 2 and not have & set("ãäçê"):
+        return "cp1250"  # Czech, Slovak, Hungarian
+    # Turkish Windows differs from Western Windows in six letters. In Western text they are only common in Icelandic, next to æ
+    turkish = any(b in raw for b in (0xD0, 0xDD, 0xDE, 0xF0, 0xFD, 0xFE)) and 0xE6 not in raw and 0xC6 not in raw
+    return "cp1254" if turkish else "cp1252"
+
 
 def _encodings(raw: bytes):
+    """What to try, the most likely one first."""
     if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return ["utf-16"]
     for start, name in ((1, "utf-16-le"), (0, "utf-16-be")):  # the same without the mark at the beginning
         if len(raw) > 3 and raw[start:2000:2].count(0) > 0.8 * len(raw[start:2000:2]):
             return [name]
-    # Turkish Windows differs from Western Windows in six letters. In Western text they are only common in Icelandic, next to æ
-    turkish = any(b in raw for b in (0xD0, 0xDD, 0xDE, 0xF0, 0xFD, 0xFE)) and 0xE6 not in raw and 0xC6 not in raw
-    return ["utf-8", "cp1254" if turkish else "cp1252", "latin-1"]
+    try:
+        raw.decode("utf-8", "strict" if len(raw) < LOOK else "ignore")
+    except UnicodeDecodeError:
+        return [*filter(None, [_by_letters(raw)]), _latin(raw), "latin-1"]
+    return ["utf-8", _latin(raw), "latin-1"]
 
 
 # ---------- reading ----------

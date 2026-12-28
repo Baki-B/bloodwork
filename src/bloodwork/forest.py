@@ -1,6 +1,6 @@
 """A small forest of random trees, so that a finding can be expressed as points won or lost in an exam.
 
-Extremely randomized trees in plain numpy: all nodes of a level are split at once. On 75 benchmark sets it reaches 59.7
+Extremely randomized trees in plain numpy: all nodes of a level are split at once. On 75 benchmark sets it reaches 60.2
 points on average and the random forest of scikit-learn 59.5 (audit/run_forest.py)."""
 
 from __future__ import annotations

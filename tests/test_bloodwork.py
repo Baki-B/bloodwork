@@ -1143,6 +1143,31 @@ def test_files_as_people_have_them(name, tmp_path, monkeypatch):
     assert (list(space["df"].columns), len(space["df"])) == (columns, rows)
 
 
+WRITTEN_IN = {
+    "cp1252": "Name,Stadt\nJörg Müller,Köln\nBärbel Groß,Nürnberg\nHélène Lefèvre,Orléans\n",
+    "cp1254": "ad,şehir\nAyşe Yılmaz,İstanbul\nÇağrı Öztürk,Iğdır\nBüşra Şahin,Muğla\n",
+    "cp1250": "imię,miasto\nMałgorzata,Łódź\nWładysław,Wrocław\nGrażyna,Białystok\nPaweł,Częstochowa\n",
+    "cp1251": "имя;город\nИван Петров;Москва\nАнна Смирнова;Санкт-Петербург\nОльга Кузнецова;Новосибирск\n",
+    "cp1253": "όνομα;πόλη\nΓιώργος Παπαδόπουλος;Αθήνα\nΜαρία Νικολάου;Θεσσαλονίκη\n",
+    "cp1256": "الاسم,المدينة\nمحمد علي,القاهرة\nفاطمة حسن,الرياض\nأحمد سالم,بغداد\n",
+    "cp932": "名前,都市\n田中太郎,東京都\n佐藤花子,大阪市\nスズキイチロー,名古屋市\n山田さん,横浜市\n",
+    "cp949": "이름,도시\n김민수,서울\n이영희,부산\n박지성,대전시\n최유리,인천\n",
+    "gb18030": "姓名,城市\n王小明,北京市\n李华,上海市\n张伟,广州市\n刘洋,深圳市\n",
+    "big5": "姓名,城市\n王小明,台北市\n李華,高雄市\n張偉,台中市\n林美玲,新竹市\n",
+}
+
+
+@pytest.mark.parametrize("encoding", WRITTEN_IN)
+def test_letters_of_the_world(encoding, tmp_path, monkeypatch):
+    """Excel saves a csv in the letters of its country. Nothing in the file says which."""
+    monkeypatch.chdir(tmp_path)
+    text = WRITTEN_IN[encoding]
+    Path("t.csv").write_bytes(text.encode(encoding))
+    space = {"pd": pd}
+    exec(reading(check("t.csv").sample), space)
+    assert space["df"].iloc[0, 0] == text.splitlines()[1].split(";" if ";" in text else ",")[0]
+
+
 def test_what_is_no_table(tmp_path):
     p = tmp_path / "speech.txt"
     p.write_text("Good evening, dear, friends\n" + "a, b, c, d, e\n1, 2, 3, 4, 5, 6\nof, all, that, we, did, this, year\n" * 9)
