@@ -116,6 +116,24 @@ class Dates:
         self.share = sum(self.styles.values()) / max(int(np.sum(counts)), 1)
         self.rises = bool((np.diff(self.when[np.argsort(np.asarray(texts, str))]) >= 0).all())  # does sorting the texts sort the dates?
 
+    def parts(self):
+        """The hour, the day of the week and the month of each text, as small whole numbers from 1. 0 is blank. Only what differs."""
+        ok = np.isfinite(self.when)
+        when = np.where(ok, self.when, 2000 * 372 + 32)
+        day = np.floor(when).astype(int) - 32
+        year, month, day_of = day // 372, day % 372 // 31, day % 31
+        days = ((year - 1970).astype("M8[Y]").astype("M8[M]") + month).astype("M8[D]") + day_of
+        hour = np.floor((when - np.floor(when)) * 24 + 1e-6).astype(int)
+        out = []
+        for part, enough in (
+            (hour + 1, len(np.unique(hour[ok])) > 2),
+            (days.astype(int) % 7 + 1, len(np.unique(days[ok])) > 14),
+            (month + 1, True),
+        ):
+            if enough and len(np.unique(part[ok])) > 2:
+                out.append(np.where(ok, part, 0))
+        return out
+
     @property
     def told(self):
         """What pd.to_datetime has to be told to read them."""

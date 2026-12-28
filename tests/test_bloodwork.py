@@ -1400,6 +1400,31 @@ def test_time_is_written_in_many_ways(write):
     assert space["df"]["year"].tolist() == d["year"].tolist() and len(space["test"]) == n / 5
 
 
+def test_the_model_knows_what_time_of_the_day_it_is():
+    when = pd.Series(pd.date_range("2024-01-01", periods=1500, freq="h"))
+    use = 3 + 2 * np.sin(when.dt.hour / 24 * 2 * np.pi) + (when.dt.day_name() == "Sunday") + np.random.default_rng(0).normal(0, 0.2, 1500)
+    d = pd.DataFrame({"time": when.astype(str), "use": use})
+    assert check(d, "use")["signal"].value > 80
+    hour, day, month = check(d, "use").sample.columns[0].dates.parts()
+    assert (hour - 1 == when.dt.hour).all() and len(set(zip(day, when.dt.day_name()))) == 7 and (month == when.dt.month).all()
+
+
+def test_a_grade_that_was_cut_from_the_points():
+    r = np.random.default_rng(2)
+    d = pd.DataFrame({"half": r.normal(58, 15, 200).round(1), "other": r.normal(size=200)})
+    d["points"] = (d["half"] + r.normal(0, 9, 200)).round(1)
+    d["grade"] = pd.cut(d["points"], [-99, 40, 50, 65, 85, 999], labels=list("FDCBA")).astype(str)
+    report = check(d, "grade")
+    assert report["answer_leak"].details["found"] == ["points"] and report["answer_leak"].value == 1
+
+
+def test_sentences_are_not_read_and_the_report_says_so():
+    r = np.random.default_rng(2)
+    said = [" ".join(r.choice(["we", "met", "at", "noon", "and", "left", "early"], 9)) for _ in range(300)]
+    d = pd.DataFrame({"note": said, "x": r.normal(size=300), "y": r.integers(0, 2, 300)})
+    assert "cannot read sentences (note)" in check(d, "y").text() and "sentences" not in check(d).text().replace("Teach", "")
+
+
 def test_a_year_that_explains_the_answer_is_no_leak():
     year, month = np.divmod(np.arange(144), 12)
     d = pd.DataFrame({"year": year + 1949, "month": month + 1, "passengers": 120 + 30 * year + 25 * np.sin(month / 2)})

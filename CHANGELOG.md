@@ -33,6 +33,9 @@ Fewer false alarms
 
 New
 
+- Two units in one column of numbers are noticed although nothing says so: “189 of 1,600 values in glucose look like the others divided by 18” are mmol/l among mg/dl.
+- The test model knows the hour, the weekday and the month of a date, so energy, traffic and sales get the points they deserve. It says so when there are sentences that it cannot read.
+- A grade that was cut from the points is an answer leak in small tables too.
 - `--ignore duplicate_rows` accepts a finding that you have looked at, so that `--strict` can pass.
 - Months without a day (`2024-12`, `Dec 2024`, `Dec-24`, `12/2024`), days as `20241231` and years as `82` are time as well.
 - `M` and `F` next to `Male` and `Female`, `Y` and `N` next to `Yes` and `No`.
@@ -42,6 +45,7 @@ New
 
 Repairs
 
+- `12 lbs` in a column of kilograms is reported and never turned into 12. Up to now this only happened from 10% on.
 - Zeros are only removed where a zero is impossible, such as in a blood pressure. For a fare or a salary the script shows the line and leaves the decision to you. So it does with a 99999 that may be the largest number that fits.
 - The same column name twice, tables with row names of their own, and cells that hold lists get code that works.
 - The report says that rows are counted from 0, and which line of the file that is.

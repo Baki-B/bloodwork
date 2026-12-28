@@ -377,6 +377,14 @@ class Column:
         coded = all(re.search(r"\d", t) and not re.search(r"\s", t.strip()) for t in some) and not self.dates
         return bool(coded and (LABEL.search(self.name) or max(map(len, some)) - min(map(len, some)) <= 2))
 
+    @cached_property
+    def is_prose(self):
+        """Sentences, one for every row. They hold more than a name, and nothing here can read them."""
+        if self.is_number or self.texts is None or self.dates or self.distinct < max(10, 0.5 * self.filled):
+            return False
+        some = self.texts[:: max(1, self.distinct // 200)][:200]
+        return float(np.mean([str(t).count(" ") for t in some])) >= 5
+
     def keys(self):
         """A 64-bit fingerprint per row. The same value gives the same fingerprint in another file too."""
         h = np.zeros(self.distinct, np.uint64)

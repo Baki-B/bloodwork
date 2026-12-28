@@ -105,8 +105,12 @@ class Target:
         if len(cols) > 80:
             told = self.told
             cols = sorted(cols, key=lambda c: -told.get(c.name, 0))[:80]
-        X, category = grid(cols, self.rows[self.pick])
-        return [c.name for c in cols], X, category
+        at = self.rows[self.pick]
+        X, category = grid(cols, at)
+        # energy depends on the hour and sales on the day of the week: a date is more than a point in time
+        parts = [(c.name, np.append(p, 0)[c.codes[at]]) for c in cols if c.dates for p in c.dates.parts()]
+        X = np.vstack([X, *(p.astype(np.int16) for _, p in parts)])
+        return [c.name for c in cols] + [n for n, _ in parts], X, np.append(category, np.zeros(len(parts), bool))
 
     def exam(self, without=(), together=None, order=None, seeing=()):
         """Lets the test model take an exam and returns its votes and which rows were asked.
@@ -162,9 +166,12 @@ class Target:
             out[c.name] = self.tell(*self._bins(c))
             x = c.scale() if self.is_class and self.k <= 20 and c.distinct > 2 else None
             if x is not None:
-                x = x[self.rows[self.quick]]
-                x = np.where(np.isfinite(x), x, -np.inf)
-                out[c.name] = max(out[c.name], self.tell(partial(_cut_by_answer, x, self.y[self.quick], self.k), 9))
+                x = np.where(np.isfinite(x), x, -np.inf)[self.rows]
+                if self.k > 2 and _stretches(x, self.y, self.k):
+                    out[c.name] = 1.0
+                else:
+                    x = x[self.quick]
+                    out[c.name] = max(out[c.name], self.tell(partial(_cut_by_answer, x, self.y[self.quick], self.k), 9))
         return out
 
     def _bins(self, c: Column, most=64):
@@ -225,6 +232,14 @@ class Target:
 def _cut(x, ok, parts):
     cuts = np.unique(np.quantile(x[ok], np.linspace(0, 1, parts + 1)[1:-1]))
     return np.where(ok, np.searchsorted(cuts, x, side="left"), len(cuts) + 1), len(cuts) + 2
+
+
+def _stretches(x, y, k):
+    """Is every class one stretch of this number, such as a grade that was cut from the points?"""
+    order = np.argsort(x, kind="stable")
+    x, y = x[order], y[order]
+    new = y[1:] != y[:-1]
+    return bool(new.sum() == k - 1 and not (x[1:] == x[:-1])[new].any() and np.bincount(y, minlength=k).min() >= 3)
 
 
 def _cut_by_answer(x, y, k, learn, depth=3):

@@ -125,6 +125,9 @@ class Report:
             notes.append(ui["unknown_notes"].format(list=", ".join(self.unknown[:6]) + (" …" if len(self.unknown) > 6 else "")))
         if self.target is not None and not self.usable:
             notes.append(ui["unusable"].format(c=self.target))
+        prose = [c.name for c in s.columns if c.is_prose and c.name != self.target] if self.usable else []
+        if prose:
+            notes.append(ui["prose"].format(c=", ".join(prose[:3]) + (" …" if len(prose) > 3 else "")))
         return notes
 
     def _reading(self):
