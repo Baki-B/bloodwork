@@ -1,0 +1,524 @@
+"""Tests on the table and its columns. Each returns (value, details). Nothing here says whether a value is good."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+
+import numpy as np
+import pandas as pd
+
+from .meaning import impossible_values
+from .personal import EMAIL, kind_of
+from .rules import broken_rules
+from .sample import EXACT, Column, Sample
+
+SEPARATORS = re.compile(r"(?<=\w)[\s_\-.]+(?=\w)")  # between two words only: "B-" is not "B"
+MOST = 20_000  # rows that are enough to compare columns with each other
+
+
+def share(part, whole):
+    return float(part) / whole if whole else 0.0
+
+
+def empty_cells(s: Sample):
+    return share(sum(c.missing for c in s.columns), s.n * len(s.columns)), {}
+
+
+def emptiest_column(s):
+    found = sorted((c for c in s.columns if c.missing), key=lambda c: -c.missing)
+    return share(max(c.missing for c in s.columns), s.n), {"columns": [[c.name, share(c.missing, s.n)] for c in found]}
+
+
+def disguised_blanks(s):
+    found = []
+    for c in s.columns:
+        k = int(c.counts[c.disguised].sum())
+        if k and k < c.filled:
+            marks = sorted(np.flatnonzero(c.disguised), key=lambda i: -c.counts[i])
+            polluted = sum(c.counts[i] for i in marks if np.isfinite(c.values[i])) >= 0.05 * c.filled  # -999 in every average
+            found.append([c.name, str(c.text(marks[0])), k, [str(c.text(i)) for i in marks], bool(polluted)])
+    found.sort(key=lambda f: -f[2])
+    return share(sum(f[2] for f in found), s.n * len(s.columns)), {"columns": found}
+
+
+def zero_blanks(s):
+    """A blood pressure of 0. Every other value starts far above zero, so the zeros were probably never measured."""
+    found = []
+    for c in s.columns:
+        if not c.is_number or c.is_label or "lowest" in s.notes.get(c.name, {}):  # notes say whether a zero is possible
+            continue
+        v, k = c.values, c.counts
+        ok = np.isfinite(v) & ~c.disguised
+        zero, plus = ok & (v == 0), ok & (v > 0)
+        if not zero.any() or plus.sum() < 15 or (ok & (v < 0)).any():
+            continue
+        zeros = int(k[zero].sum())
+        order = np.argsort(v[plus])
+        up, many = v[plus][order], k[plus][order]
+        median = up[np.searchsorted(np.cumsum(many), many.sum() / 2)]
+        lower = up[up <= median]
+        step = np.diff(lower).max() if len(lower) > 1 else median
+        if up[0] > max(0.1 * median, step) and 2 <= zeros < 0.6 * c.filled:
+            found.append([c.name, zeros, float(up[0])])
+    found.sort(key=lambda f: -f[1])
+    return share(sum(f[1] for f in found), s.n * len(s.columns)), {"columns": found}
+
+
+# ---------- equal rows ----------
+
+
+def _pairs(keys):
+    k = np.unique(keys, return_counts=True)[1].astype(float)
+    return (k * (k - 1) / 2).sum()
+
+
+def by_coincidence(parts, chance, equal):
+    """How many pairs of equal rows are to be expected without any copying? Returns (pairs there are, pairs expected).
+
+    The clue are near misses: pairs that are equal in every column but one. Where rows look alike by nature there are
+    plenty of them, in several columns, and how often the last column happens to agree too can be read off. Copies leave
+    none. When only one column has near misses, the same thing was measured again, and that is no coincidence either.
+    equal(keys) counts equal pairs, chance[i] is how often two rows agree in column i."""
+    total = np.zeros_like(parts[0])
+    with np.errstate(over="ignore"):
+        for p in parts:
+            total += p
+        exact = equal(total)
+        if not exact:
+            return 0.0, 0.0
+        near = np.array([equal(total - p) - exact for p in parts])
+        odds = np.array([m * q / (1 - q) for m, q in zip(near, np.clip(chance, 0, 0.999))])
+        for i in np.argsort(-odds)[:4]:
+            one = both = 0.0
+            for j in np.argsort(-near)[:25]:
+                if j != i and near[j]:
+                    one += near[j]  # column i agrees
+                    both += max(0.0, equal(total - parts[i] - parts[j]) - exact - near[i] - near[j])  # it does not
+            odds[i] = max(odds[i], near[i] * one / (both + 1))
+    first, second = np.sort(odds)[::-1][:2]
+    return float(exact), float(np.sqrt(first * second))
+
+
+def unlikely(exact, expected):
+    """More than twice as many as coincidence explains, and not by a lucky draw. Or far fewer: then rows of this table avoid being
+    equal, as they do when day and place never come twice, and the few that are equal were copied."""
+    if exact < expected / 8:
+        return True
+    if exact <= 2 * expected:
+        return False
+    if exact > 100:
+        return True
+    term = below = np.exp(-expected)
+    for i in range(1, int(exact)):
+        term *= expected / i
+        below += term
+    return bool(1 - below < 0.05)
+
+
+def agree(c: Column):
+    """How often do two rows have the same value in this column?"""
+    k = np.append(c.counts, c.missing).astype(float)
+    return (k * (k - 1)).sum() / max(c.n * (c.n - 1), 1)
+
+
+def duplicate_rows(s):
+    cols = [c for c in s.columns if not c.is_label]
+    if len(cols) < 2 or s.n < 2:
+        return None
+    parts = s.parts(cols)
+    keys = np.zeros(s.n, np.uint64)
+    with np.errstate(over="ignore"):
+        for p in parts:
+            keys += p
+    again = pd.Series(keys).duplicated().to_numpy()
+    k = int(again.sum())
+    details = {"rows": k, "ignored": [c.name for c in s.columns if c.is_label], "copies": False, "at": []}
+    if k:
+        rows = np.arange(s.n)
+        if s.n > 200_000:  # a sample of the values keeps all equal rows together
+            kept = np.unique(keys)
+            rows = np.flatnonzero(np.isin(keys, kept[:: max(1, len(kept) // 200_000)]))
+        exact, expected = by_coincidence([p[rows] for p in parts], [agree(c) for c in cols], _pairs) if k < 0.9 * s.n else (1, 1)
+        first = np.flatnonzero(again)[:3]
+        details |= {
+            "copies": unlikely(exact, expected),
+            "explained": min(1.0, expected / exact) if exact else 0.0,
+            "at": sorted({int(i) for j in first for i in np.flatnonzero(keys == keys[j])[:2]}),
+        }
+    return share(k, s.n), details
+
+
+# ---------- the columns ----------
+
+
+def constant_columns(s):
+    found = [c.name for c in s.columns if c.distinct <= 1]
+    return len(found), {"columns": found}
+
+
+def twin_columns(s):
+    """Columns that say the same thing: equal, renamed, in other units, rounded, or equal in nearly every row."""
+    cols = [c for c in s.columns if c.distinct > 1]
+    pick = np.arange(s.n) if s.n <= MOST else np.sort(np.random.default_rng(0).choice(s.n, MOST, replace=False))
+    rows = len(np.unique(s.row_keys(s.columns)[pick]))
+    leader = {c.name: c.name for c in cols}
+    exact = {}
+
+    def root(name):
+        while leader[name] != name:
+            name = leader[name]
+        return name
+
+    def join(a, b, same):
+        a, b = root(a), root(b)
+        if a != b:
+            leader[b] = a
+            exact[a] = exact.get(a, True) and exact.get(b, True) and same
+
+    # The same rows are equal in both columns. Codes in order of appearance make that one comparison. When nearly every row
+    # has a value of its own, any two columns pass, so there only equal text counts, and numbers are compared below.
+    groups = {}
+    for c in cols:
+        if c.distinct <= 0.5 * rows:
+            groups.setdefault(("same", pd.factorize(c.codes)[0].astype(np.int32).tobytes()), []).append(c.name)
+        elif not c.is_number:
+            groups.setdefault(("text", c.keys().tobytes()), []).append(c.name)
+    for g in groups.values():
+        for b in g[1:]:
+            join(g[0], b, True)
+
+    numbers = [c for c in cols if c.is_number and c.distinct > 10 and not c.is_label][:400]
+    if len(numbers) > 1:
+        ranks = np.array([pd.Series(c.numbers()[pick]).rank().to_numpy() for c in numbers])
+        there = np.isfinite(ranks)
+        z = np.where(there, ranks - np.nanmean(ranks, 1, keepdims=True), 0.0)
+        m = there.astype(float)
+        up, both = z @ z.T, m @ m.T
+        size = (z**2) @ m.T
+        with np.errstate(all="ignore"):
+            r = np.abs(up / np.sqrt(size * size.T))
+        ok = (both >= 30) & (both >= 0.5 * np.maximum(m.sum(1)[:, None], m.sum(1)[None])) & (r >= 0.997)
+        for i, j in zip(*np.nonzero(np.triu(ok, 1))):
+            join(numbers[i].name, numbers[j].name, bool(r[i, j] > 0.999999))
+
+    words = [c for c in cols if c.distinct <= (50 if c.is_number else 1000) and c.distinct <= 0.5 * rows][:80]
+    codes = {c.name: c.codes[pick] + 1 for c in words}
+    for i, a in enumerate(words):
+        for b in words[i + 1 :]:
+            if abs(a.distinct - b.distinct) > max(2, 0.2 * max(a.distinct, b.distinct)) or root(a.name) == root(b.name):
+                continue
+            table = np.bincount(codes[a.name] * (b.distinct + 1) + codes[b.name], minlength=(a.distinct + 1) * (b.distinct + 1)).reshape(
+                a.distinct + 1, -1
+            )
+            n = table.sum()
+            if all(
+                (table.max(k).sum() - table.sum(k).max()) >= 0.95 * (n - table.sum(k).max()) and n - table.sum(k).max() >= 20
+                for k in (0, 1)
+            ):
+                join(a.name, b.name, False)
+    found = {}
+    for c in cols:
+        found.setdefault(root(c.name), []).append(c.name)
+    found = {k: g for k, g in found.items() if len(g) > 1}
+    return sum(len(g) - 1 for g in found.values()), {"groups": list(found.values()), "exact": [exact.get(k, True) for k in found]}
+
+
+def mixed_columns(s):
+    found = [[c.name, "strangers", c.strangers[:3], len(c.strangers)] for c in s.columns if c.strangers]
+    found += [
+        [c.name, "written", [str(c.texts[np.argmax(np.where(c.disguised, 0, c.counts))])], list(c.written)] for c in s.columns if c.written
+    ]
+    found += [[c.name, "units", [u for u, _ in c.units], [k for _, k in c.units]] for c in s.columns if c.units]
+    return len({f[0] for f in found}), {"columns": found}
+
+
+def spelling_variants(s):
+    """Male, male and "MALE " are three categories to a computer. So are Ankara and Ankraa."""
+    found = []
+    for c in s.columns:
+        if c.is_number or c.texts is None or c.dates or not 2 <= c.distinct <= 5000 or c.distinct > 0.5 * c.filled:
+            continue
+        groups = {}
+        for i, (t, k) in enumerate(zip(c.texts, c.counts)):
+            if not c.disguised[i]:
+                groups.setdefault(SEPARATORS.sub(" ", t.strip()).rstrip(".").casefold(), []).append((int(k), t))
+        change = {}
+        for g in groups.values():
+            g.sort(reverse=True)
+            change |= {t: g[0][1] for _, t in g[1:]}
+        typos = _typos({k: (sum(n for n, _ in g), g[0][1]) for k, g in groups.items()})
+        slips = {t: typos[k] for k, g in groups.items() if k in typos for _, t in g}
+        change |= slips
+        if change:
+            counts = dict(zip(c.texts, c.counts))
+            order = sorted(change, key=lambda t: -counts[t])
+            found.append(
+                [
+                    c.name,
+                    [[t, change[t], *(["typo"] if t in slips else [])] for t in order],
+                    int(sum(counts[t] for t in change)),
+                    bool(typos),
+                ]
+            )
+    found.sort(key=lambda f: -f[2])
+    return len(found), {"columns": found}
+
+
+def _typos(groups):
+    """Rare words that are one slip away from a common one. Two swapped letters are hardly ever another word. One letter
+    more, less or different may well be (county and country, inland and island), so that takes more evidence."""
+    out = {}
+    if len(groups) > 200:
+        return out
+    parts = {w: re.split(r"([^\W\d_]+)", w) for w in groups}  # what lies between the words, then a word, and so on
+    common = [(w, k, best) for w, (k, best) in groups.items() if k >= 5 and len(w) >= 5]
+    for w, (k, _) in groups.items():
+        near = []
+        for v, n, best in common:
+            if n < 5 * k or abs(len(v) - len(w)) > 1:
+                continue
+            slip, size = _slip(parts[w], parts[v])
+            rare = k <= 2 or n >= 100 * k
+            if (
+                slip == "swapped"
+                and (size >= 5 or size == 4 and n >= 30 * k)
+                or size >= 5
+                and n >= max(20, 30 * k)
+                and (slip == "neighbour" or slip == "missing" and rare or slip == "changed" and k <= 2 and n >= 100 * k)
+            ):
+                near.append(best)
+        if len(near) == 1:
+            out[w] = near[0]
+    return out
+
+
+def _slip(a, b):
+    """How two texts differ, when it is in one word only, and how long that word is."""
+    if a[1::2] and "".join(a).replace(" ", "") == "".join(b).replace(" ", ""):
+        return "swapped", len("".join(a))  # a space is missing
+    if len(a) != len(b) or a[::2] != b[::2]:
+        return None, 0
+    different = [(x, y) for x, y in zip(a[1::2], b[1::2]) if x != y]
+    if len(different) != 1:
+        return None, 0
+    x, y = different[0]
+    i = next((i for i, (p, q) in enumerate(zip(x, y)) if p != q), min(len(x), len(y)))
+    if len(x) == len(y):
+        kind = (
+            ("neighbour" if _next_to(x[i], y[i]) else "changed")
+            if x[i + 1 :] == y[i + 1 :]
+            else "swapped"
+            if x[i : i + 2] == y[i : i + 2][::-1] and x[i + 2 :] == y[i + 2 :]
+            else None
+        )
+    else:
+        long, short = (x, y) if len(x) > len(y) else (y, x)
+        kind = "missing" if long[i + 1 :] == short[i:] and i < len(short) else None  # "customer" and "customers" are no slip
+    return kind, min(len(x), len(y))
+
+
+KEYS = {
+    ch: (row, i + shift)
+    for row, (line, shift) in enumerate((("qwertyuiop", 0), ("asdfghjkl", 0.25), ("zxcvbnm", 0.75)))
+    for i, ch in enumerate(line)
+}
+
+
+def _next_to(a, b):
+    """Do these two letters lie side by side on the keyboard?"""
+    return a in KEYS and b in KEYS and (KEYS[a][0] - KEYS[b][0]) ** 2 + (KEYS[a][1] - KEYS[b][1]) ** 2 < 1.7
+
+
+def unbreak(text):
+    """GÃ¼ney is Güney that was read with the wrong alphabet, sometimes twice. Returns the repaired text, or None when nothing is broken."""
+    now = text
+    for _ in range(3):
+        try:
+            raw = b"".join(ch.encode("cp1252") if ch not in "\x81\x8d\x8f\x90\x9d" else ch.encode("latin-1") for ch in now)
+            fixed = raw.decode("utf-8")
+        except UnicodeError:
+            break
+        if fixed == now or any(unicodedata.category(ch)[0] in "MC" for ch in fixed if ch not in now):  # POSPÍŠIL is a proper name
+            break
+        now = fixed
+    return now if now != text else None
+
+
+def broken_letters(s):
+    found = []
+    for c in s.columns:
+        if c.texts is None or c.is_number:
+            continue
+        hit, k = [], 0
+        for i, t in enumerate(c.texts):
+            if not t.isascii() and ("\ufffd" in t or unbreak(t)):
+                k += int(c.counts[i])
+                hit.append((int(c.counts[i]), t, unbreak(t)))
+        if hit:
+            hit.sort(key=lambda h: (h[2] is None, -h[0]))
+            found.append([c.name, hit[0][1], hit[0][2], k])
+    found.sort(key=lambda f: -f[3])
+    return len(found), {"columns": found}
+
+
+def codes_as_numbers(s):
+    """06100 becomes 6100 and a 19-digit number loses its last digits. Only the text shows it, so this looks at the text."""
+    found = []
+    for c in s.columns:
+        if not c.is_whole or c.typed or c.written or c.strangers or not np.isfinite(c.values[c.disguised]).all():
+            continue  # with a word in it, pandas keeps the column as text
+        zeros = next((t for t in c.texts if t[0] == "0" and len(t) > 1 and t.isdigit()), None)
+        plus = None if zeros else next((t for t in c.texts if t[0] == "+" and len(t) > 7 and t[1:].isdigit()), None)
+        if zeros or plus:
+            t = zeros or plus
+            found.append([c.name, t, str(int(t)), "zeros" if zeros else "plus"])
+        elif c.missing and np.abs(c.values[np.isfinite(c.values)]).max(initial=0) >= EXACT:
+            t = next(t for t, v in zip(c.texts, c.values) if abs(v) >= EXACT)
+            if re.fullmatch(r"-?\d+", t) and int(float(t)) != int(t):
+                found.append([c.name, t, str(int(float(t))), "long"])
+    return len(found), {"columns": found}
+
+
+def date_trouble(s):
+    found = []
+    for c in s.columns:
+        d = c.dates
+        if not d:
+            continue
+        styles = sorted(d.styles.items(), key=lambda x: -x[1])
+        if d.impossible:
+            found.append([c.name, "impossible", c.texts[d.impossible[0]], len(d.impossible), d.day_first])
+        if d.both_orders:
+            found.append([c.name, "order", d.both_orders[0], 0, d.day_first])
+        if len(styles) > 1:
+            found.append([c.name, "styles", [a for a, _ in styles], styles[1][1], d.day_first])
+    return len({f[0] for f in found}), {"columns": found}
+
+
+def untidy_names(s):
+    found = [c.name for c in s.columns if c.name != " ".join(c.name.split()) and not re.search(r" \(\d+\)$", c.name)]
+    return len(found), {"columns": found}
+
+
+def personal_data(s):
+    """E-mail addresses, card numbers and the like: columns made of them, and e-mail addresses inside longer texts."""
+    found = []
+    for c in s.columns:
+        kind = kind_of(c)
+        if kind:
+            found.append([c.name, kind, int(c.counts[~c.disguised].sum())])
+        elif c.texts is not None and not c.is_number:
+            k = sum(int(n) for t, n in zip(c.texts, c.counts) if "@" in t and re.search(EMAIL, t))
+            if k:
+                found.append([c.name, "inside", k])
+    found.sort(key=lambda f: -f[2])
+    return len(found), {"columns": found}
+
+
+# ---------- numbers that stand out ----------
+
+
+def _tail(v, k, most):
+    """The far end of a sorted column: how many distinct values are cut off from the rest by an unnatural gap?
+
+    In a natural tail the steps between the largest values, each times its rank, are alike on average, whether the tail
+    is short (on the plain scale) or long as with incomes and town sizes (on the scale of ratios). A gap counts when it
+    is far too wide for that on both scales, and wide against the column as a whole."""
+    n = int(k.sum())
+    cum = np.cumsum(k)
+    wide = v[min(np.searchsorted(cum, 0.95 * n), len(v) - 1)] - v[np.searchsorted(cum, 0.05 * n)]
+    step = np.diff(v)
+    above = n - cum[:-1]  # rows beyond each step
+    usual = np.r_[0, np.maximum.accumulate(step)[:-1]]  # the widest step before it
+    if wide <= 0:
+        return 0
+    for i in np.flatnonzero((step >= 0.75 * wide) & (step >= 3 * usual) & (above <= most) & (np.arange(len(step)) >= 10)):
+        far = int(above[i])
+        m = min(50, (n - far) // 4)
+        low = np.searchsorted(cum, n - far - m - 1, side="right")
+        rest = np.repeat(v[low : i + 1], k[low : i + 1])[-(m + 1) :][::-1]  # the next m + 1 rows, largest first
+        rank = far + np.arange(1, len(rest))
+        chances = [_too_wide(far * step[i], rank * -np.diff(rest))]
+        if rest[-1] > 0:
+            chances.append(_too_wide(far * np.log(v[i + 1] / v[i]), rank * -np.diff(np.log(rest))))
+        if max(chances) < (0.005 if far <= 3 else 0.0005):
+            return len(v) - 1 - int(i)
+    return 0
+
+
+def _too_wide(gap, steps):
+    """The chance of a step this wide where the others are of this size (exponential spacings)."""
+    total = steps.sum()
+    return float((1 + gap / total) ** -len(steps)) if total > 0 else 0.0
+
+
+def stray_values(s):
+    """A price of 5400 where the next one is 510. Judged by the gap, so that columns with a long tail are left alone."""
+    found = []
+    for c in s.columns:
+        if not c.is_number or c.is_label or c.distinct < 12:
+            continue
+        ok = np.isfinite(c.values) & ~c.disguised
+        order = np.argsort(c.values[ok])
+        at = np.flatnonzero(ok)[order]
+        v, k = c.values[at], c.counts[at]
+        if k.sum() < 30 or len(v) < 12:
+            continue
+        most = max(3, int(0.025 * k.sum()))
+        high, low = _tail(v, k, most), _tail(-v[::-1], k[::-1], most)
+        for m, picked, following in ((high, at[len(at) - high :][::-1], v[len(v) - high - 1]), (low, at[:low], v[min(low, len(v) - 1)])):
+            if m == 1 and c.values[picked[0]] == 0 and c.counts[picked[0]] > 1:
+                continue  # several zeros are a matter for zero_blanks
+            if m:
+                mark = np.zeros(c.distinct, bool)
+                mark[picked] = True
+                found.append(
+                    [
+                        c.name,
+                        int(c.counts[picked].sum()),
+                        float(c.values[picked[0]]),
+                        float(following),
+                        c.rows_with(mark),
+                        c.text(picked[0]),
+                    ]
+                )
+    found.sort(key=lambda f: -abs(f[2] - f[3]) / (abs(f[3]) or 1))
+    return sum(f[1] for f in found), {"columns": found}
+
+
+def capped_values(s):
+    """House prices of exactly 500,001, a thousand times. Whatever was above the limit was written down as the limit."""
+    found = []
+    for c in s.columns:
+        if not c.is_number or c.is_label or c.distinct < 40:
+            continue
+        ok = np.isfinite(c.values) & ~c.disguised
+        order = np.argsort(c.values[ok])
+        v, k = c.values[ok][order], c.counts[ok][order]
+        n = k.sum()
+        for end, count, beside in ((v[-1], k[-1], k[-11:-1]), (v[0], k[0], k[1:11])):
+            natural = end in (0, 1, 5, 10, 100, 1000, -1, -100) or abs(end) < 1e-12
+            many = count >= 5 and (count >= 0.005 * n and count >= 3 * beside.max() or count >= 10 * beside.max())
+            if not natural and many:
+                found.append([c.name, float(end), int(count), "top" if end == v[-1] else "bottom"])
+    found.sort(key=lambda f: -f[2])
+    return len({f[0] for f in found}), {"columns": found}
+
+
+TABLE = [empty_cells, emptiest_column, disguised_blanks, zero_blanks, duplicate_rows]
+COLUMNS = [
+    constant_columns,
+    twin_columns,
+    mixed_columns,
+    codes_as_numbers,
+    date_trouble,
+    spelling_variants,
+    broken_letters,
+    untidy_names,
+    impossible_values,
+    broken_rules,
+    stray_values,
+    capped_values,
+    personal_data,
+]

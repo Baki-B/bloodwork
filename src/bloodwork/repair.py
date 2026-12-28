@@ -1,0 +1,304 @@
+"""The line of pandas that repairs a finding, and a script with all of them."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from .meaning import outside
+from .personal import EMAIL
+
+UNBREAK = """def unbreak(text):
+    for _ in range(3):
+        try:
+            raw = b"".join(x.encode("latin-1" if x in "\\x81\\x8d\\x8f\\x90\\x9d" else "cp1252") for x in text)
+            fixed = raw.decode("utf-8")
+        except (UnicodeError, TypeError):
+            break
+        if fixed == text or any(unicodedata.category(x)[0] in "MC" for x in fixed if x not in text):
+            break
+        text = fixed
+    return text
+"""
+# The order in which the steps make sense: first what is a value at all, then how it is written, then rows, then columns
+ORDER = [
+    "disguised_blanks",
+    "broken_letters",
+    "mixed_columns",
+    "date_trouble",
+    "zero_blanks",
+    "impossible_values",
+    "spelling_variants",
+    "duplicate_rows",
+    "unanswered_rows",
+    "answer_leak",
+    "formula_leak",
+    "known_too_late",
+    "constant_columns",
+    "twin_columns",
+    "emptiest_column",
+    "capped_values",
+    "personal_data",
+    "untidy_names",
+]
+LOOK = ["known_too_late", "stray_values", "broken_rules", "contradictions", "wrong_answers"]
+TRAIN = ["class_balance", "same_group", "time_order", "sorted_answers", "new_categories"]
+
+
+def _plain(v):
+    return int(v) if float(v).is_integer() else float(v)
+
+
+def _as_numbers(c):
+    """Does pandas read this column as numbers? Only when there is no word in it."""
+    return bool(c.is_number and not c.written and not c.strangers and np.isfinite(c.values[c.disguised]).all())
+
+
+def _each(columns, line, name="df"):
+    """One line for one column, a loop for several."""
+    if len(columns) == 1:
+        return line.replace("COLUMN", f"{name}[{columns[0]!r}]")
+    return f"for c in {columns!r}:\n    " + line.replace("COLUMN", f"{name}[c]")
+
+
+def reading(sample, codes=(), name=None):
+    """The call that reads the file properly."""
+    text = ".rename(columns=str)" if sample.renamed else ""  # years as column names, for example
+    if sample.path is None:
+        return f"df = df{text}" if text else ""
+    told = {**sample.told, **({"dtype": {c: "str" for c in codes}} if codes else {})}
+    return f"df = pd.{sample.reader}({name or sample.name!r}" + "".join(f", {k}={v!r}" for k, v in told.items()) + ")" + text
+
+
+def code(r, sample, target=None, gone=None, converted=False):
+    """gone: columns that an earlier step already drops, so that all steps can be run one after the other.
+    converted: an earlier step already turned "$0" into 0."""
+    gone = set() if gone is None else gone
+    d, t = r.details, r.test
+    column = sample.by_name
+
+    def drop(names):
+        left = [c for c in dict.fromkeys(names) if c not in gone and c != target]
+        gone.update(left)
+        return f"df = df.drop(columns={left!r})" if left else ""
+
+    if t == "emptiest_column":
+        bad = [(c, v) for c, v in d["columns"] if v > r.limit and c not in gone and c != target]
+        keep = list({(column[c].codes < 0).tobytes(): c for c, v in reversed(bad) if v < 1}.values())[
+            ::-1
+        ]  # blank in the same rows: one note is enough
+        first = (
+            ""
+            if not keep
+            else f"df[{keep[0] + '_known'!r}] = df[{keep[0]!r}].notna()"
+            if len(keep) == 1
+            else _each(keep, "df[c + '_known'] = COLUMN.notna()")
+        )
+        return "\n".join(x for x in (first, drop([c for c, _ in bad])) if x)
+    if t == "disguised_blanks":
+        groups = {}
+        for f in d["columns"]:
+            c = column[f[0]]
+            as_number, numbers = c.is_number and not c.written, _as_numbers(c)
+            marks = tuple(_plain(v) for v in c.values[c.disguised]) if numbers else tuple(f[3])
+            groups.setdefault((marks, as_number and not numbers and not c.strangers), []).append(c.name)
+        return "\n".join(
+            _each(names, f"COLUMN = {'pd.to_numeric(' * convert}COLUMN.mask(COLUMN.isin({list(marks)!r})){')' * convert}")
+            for (marks, convert), names in groups.items()
+        )
+    if t == "zero_blanks":
+        plain = [f[0] for f in d["columns"] if converted or _as_numbers(column[f[0]])]
+        texts = [
+            f"df[{f[0]!r}] = df[{f[0]!r}].mask(df[{f[0]!r}].isin({[c.text(i) for i in np.flatnonzero(c.values == 0)]!r}))"
+            for f in d["columns"]
+            if f[0] not in plain
+            for c in [column[f[0]]]
+        ]
+        return "\n".join(([_each(plain, "COLUMN = COLUMN.mask(COLUMN == 0)")] if plain else []) + texts)
+    if t == "impossible_values":
+        out = []
+        for name, kind, low, high, *_, many in d["columns"]:
+            c, x = column[name], f"df[{name!r}]"
+            if many:
+                continue
+            if kind == "future":
+                out.append(
+                    f"{x} = {x}.mask(pd.to_datetime({x}, format='mixed', dayfirst={c.dates.day_first}, errors='coerce') > pd.Timestamp.now())"
+                )
+                continue
+            v = x if converted or _as_numbers(c) else f"pd.to_numeric({x}, errors='coerce')"
+            fine = c.values[np.isfinite(c.values) & ~c.disguised & ~outside(c, low, high)]  # 100.0001 was let through as a rounding error
+            low, high = None if low is None else min(low, fine.min()), None if high is None else max(high, fine.max())
+            tests = ([f"({v} < {_plain(low)})"] if low is not None else []) + ([f"({v} > {_plain(high)})"] if high is not None else [])
+            out.append(f"{x} = {x}.mask({' | '.join(tests) if len(tests) > 1 else tests[0][1:-1]})")
+        return "\n".join(out)
+    if t == "broken_rules":
+        return "\n".join(f"df.loc[{x['at'][:8]!r}, {x['columns'][:6]!r}]" for x in d["rules"][:3])
+    if t == "known_too_late":
+        return drop(d["found"] or d["asked"])
+    if t == "duplicate_rows":
+        return "df = df.drop_duplicates(" + (f"subset=df.columns.difference({d['ignored']!r})" if d["ignored"] else "") + ")"
+    if t == "constant_columns":
+        return drop(d["columns"])
+    if t == "twin_columns":
+        return drop(
+            [c for g in d["groups"] for c in ([x for x in g if x != target] if target in g else [x for x in g if x not in gone][1:])]
+        )
+    if t == "mixed_columns":
+        out, plain, styles = [], [], {}
+        for f in d["columns"]:
+            if f[1] == "strangers" and not column[f[0]].written:
+                plain.append(f[0])
+            elif f[1] == "written":
+                c = column[f[0]]
+                styles.setdefault(
+                    (tuple(f[3]), any(str(x).lstrip().startswith("(") for x in c.texts[:2000]), bool(c.strangers)), []
+                ).append(f[0])
+        if plain:
+            out.append(_each(plain, "COLUMN = pd.to_numeric(COLUMN, errors='coerce')"))
+        for ((before, after, decimal), brackets, odd), names in styles.items():
+            # "1 hr 34 min" among minutes holds two numbers and would become 134
+            x = ("COLUMN.where(COLUMN.str.fullmatch(r'\\D*\\d[\\d.,\\s]*\\D*'))" if odd else "COLUMN") + (
+                ".str.replace(r'^\\s*\\((.*)\\)', r'-\\1', regex=True)" if brackets else ""
+            )
+            for unit in (before, after):
+                x += f".str.replace({unit!r}, '', case=False, regex=False)" if "." in unit or "," in unit else ""
+            x += f".str.replace(r'[^\\d{decimal}\\-]', '', regex=True)" + (".str.replace(',', '.')" if decimal == "," else "")
+            out.append(_each(names, f"COLUMN = pd.to_numeric({x}, errors='coerce')"))
+        return "\n".join(out)
+    if t == "codes_as_numbers":
+        return reading(sample, [f[0] for f in d["columns"]]) if sample.path is not None else ""
+    if t == "date_trouble":
+        first = {f[0]: f[4] for f in d["columns"]}
+        return "\n".join(
+            f"df[{c!r}] = pd.to_datetime(df[{c!r}], format='mixed', dayfirst={day}, errors='coerce')" for c, day in first.items()
+        )
+    if t == "spelling_variants":
+        out, many = [], []
+        for name, changes, _, typos in d["columns"]:
+            if len(changes) <= 8 or typos:
+                out.append(f"df[{name!r}] = df[{name!r}].replace({ {x[0]: x[1] for x in changes}!r})")
+            else:
+                many.append(name)
+        if many:
+            out.append(
+                f"for c in {many!r}:\n"
+                "    same = df[c].str.strip().str.replace(r'(?<=\\w)[\\s_\\-.]+(?=\\w)', ' ', regex=True).str.rstrip('.').str.casefold()\n"
+                "    df[c] = df[c].groupby(same).transform(lambda x: x.mode()[0])      # the most common spelling wins"
+            )
+        return "\n".join(out)
+    if t == "broken_letters":
+        names = [f[0] for f in d["columns"] if f[2]]
+        return "import unicodedata\n\n" + UNBREAK + "\n" + _each(names, "COLUMN = COLUMN.map(unbreak)") if names else ""
+    if t == "untidy_names":
+        return "df.columns = [' '.join(c.split()) for c in df.columns]"
+    if t == "stray_values":
+        rows = sorted({i for f in d["columns"][:4] for i in f[4][:4]})
+        return f"df.loc[{rows!r}, {[f[0] for f in d['columns'][:4]]!r}]"
+    if t == "capped_values":
+        side = {
+            c: f"df[{c!r}]" if converted or _as_numbers(column[c]) else f"pd.to_numeric(df[{c!r}], errors='coerce')"
+            for c, *_ in d["columns"]
+        }
+        return "\n".join(
+            f"df[{c + '_cut'!r}] = {side[c]} {'>=' if end == 'top' else '<='} {_plain(v)!r}"
+            for c, v, _, end in d["columns"]
+            if c not in gone
+        )
+    if t == "personal_data":
+        whole, inside = (
+            [f[0] for f in d["columns"] if (f[1] == "inside") == x and f[0] not in gone and f[0] != target] for x in (False, True)
+        )
+        return "\n".join(
+            ([_each(whole, "COLUMN = pd.factorize(COLUMN)[0]")] if whole else [])
+            + ([_each(inside, f"COLUMN = COLUMN.str.replace(r'{EMAIL}', '(e-mail)', regex=True)")] if inside else [])
+        )
+    if t in ("answer_leak", "formula_leak"):
+        return drop(d["found"])
+    if t == "same_group":
+        return (
+            f"from sklearn.model_selection import GroupShuffleSplit\nlearn, exam = next(GroupShuffleSplit(test_size=0.2, random_state=0).split(df, groups=df[{d['column']!r}]))\n"
+            "train, test = df.iloc[learn], df.iloc[exam]"
+        )
+    if t == "time_order":
+        c = column[d["column"]]
+        key = (
+            f", key=lambda x: pd.to_datetime(x, format='mixed', dayfirst={c.dates.day_first}, errors='coerce')"
+            if c.dates and "2024-12-31" not in c.dates.styles
+            else ""
+        )
+        return f"df = df.sort_values({d['column']!r}{key})\ntrain, test = df[: int(0.8 * len(df))], df[int(0.8 * len(df)):]"
+    if t == "sorted_answers":
+        return "df = df.sample(frac=1, random_state=0)"
+    if t in ("contradictions", "wrong_answers"):
+        return f"df.iloc[{d['at'][: 8 if t == 'contradictions' else 20]!r}]" if d["at"] else ""
+    if t == "class_balance":
+        return "train_test_split(X, y, stratify=y)\nbalanced_accuracy_score(y_test, prediction)" if r.value >= 0.9 else ""
+    if t == "unanswered_rows":
+        return f"df = df.dropna(subset=[{target!r}])"
+    if t == "shared_rows":
+        return (
+            f"both = [c for c in train if c in test{f' and c != {target!r}' if target and not d['answered'] else ''}]\n"
+            "test = test[~test[both].apply(tuple, axis=1).isin(train[both].apply(tuple, axis=1))]"
+        )
+    if t == "shared_groups":
+        return f"train = train[~train[{d['column']!r}].isin(test[{d['column']!r}])]"
+    if t == "time_overlap":
+        c = d["column"]
+        look = (
+            "pd.to_datetime({}["
+            + repr(c)
+            + "]"
+            + (f", format='mixed', dayfirst={column[c].dates.day_first}, errors='coerce'" if column[c].dates else "")
+            + ")"
+        )
+        look = look if column[c].dates else "{}[" + repr(c) + "]"
+        return f"train = train[{look.format('train')} < {look.format('test')}.min()]"
+    if t == "new_categories":
+        return "OneHotEncoder(handle_unknown='ignore')"
+    return ""
+
+
+def script(report, ui, tell):
+    """All repairs in one file, in an order that works, each with the reason above it."""
+    s, target = report.sample, report.target if report.usable else None
+    found = {r.test: r for r in report.findings}
+    codes = [f[0] for f in found["codes_as_numbers"].details["columns"]] if "codes_as_numbers" in found else []
+    out, gone = [f"# {ui['script'].format(name=s.name)}", "import pandas as pd", ""], set()
+
+    def note(r):
+        return [f"# {line}" for line in _wrap(tell(r))]
+
+    if codes:
+        out += note(found["codes_as_numbers"])
+    out += [reading(s, codes, s.path) or "# df is the table that was looked at", ""]
+    asked = (
+        {"known_too_late"} if "known_too_late" in found and not found["known_too_late"].details["found"] else set()
+    )  # a question is no reason to drop a column
+    for t in ORDER:
+        lines = code(found[t], s, target, gone, converted=True) if t in found and t not in asked else ""
+        if lines:
+            out += [*note(found[t]), *lines.splitlines(), ""]
+    stem = s.name.split(".")[0]
+    out += [f"df.to_csv({stem + '.clean.csv'!r}, index=False)", ""]
+    for tests, title in ((LOOK, ui["look"]), (TRAIN, ui["training"])):
+        blocks = [
+            (found[t], lines)
+            for t in tests
+            if t in found and (t != "known_too_late" or t in asked) and (lines := code(found[t], s, target, set(gone)))
+        ]
+        if blocks:
+            out += [f"# {title}"] + [
+                f"#   {x}" for r, lines in blocks for x in [*_wrap(tell(r)), *("    " + y for y in lines.splitlines()), ""]
+            ]
+    return "\n".join(out).rstrip("# \n") + "\n"
+
+
+def _wrap(text, width=110):
+    line, out = "", []
+    for word in text.split():
+        if line and len(line) + len(word) + 1 > width:
+            out.append(line)
+            line = word
+        else:
+            line = f"{line} {word}".strip()
+    return [*out, line]

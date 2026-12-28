@@ -1,0 +1,53 @@
+"""Runs every test that applies to the sample."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from .answer import ANSWER, Target, answer_leak, formula_leak
+from .pair import PAIR
+from .sample import Sample
+from .table import COLUMNS, TABLE, share
+
+
+def measure(s: Sample, target=None, other: Sample | None = None):
+    """Returns {test: (value, details)}."""
+    out = {f.__name__: f(s) for f in TABLE + COLUMNS}
+    said = {(f[0], v) for f in out["impossible_values"][1]["columns"] for v in f[5]}  # one finding for one value
+    stray = [f for f in out["stray_values"][1]["columns"] if (f[0], f[5]) not in said]
+    out["stray_values"] = sum(f[1] for f in stray), {"columns": stray}
+    never = {f[0] for f in out["impossible_values"][1]["columns"] if (f[2] or 0) > 0}  # a year 0 is no year, whether left out or not
+    zeros = [f for f in out["zero_blanks"][1]["columns"] if f[0] not in never]
+    out["zero_blanks"] = share(sum(f[1] for f in zeros), s.n * len(s.columns)), {"columns": zeros}
+    if target is not None:
+        t = Target(s, target)
+        if t.usable:
+            for f in ANSWER:
+                out[f.__name__] = found = f(t)
+                if f in (answer_leak, formula_leak) and found:
+                    t.leaks += found[1].get("found", [])
+            out["twin_columns"] = _besides(out["twin_columns"], target)
+            again = out["duplicate_rows"]
+            if again and again[1]["copies"]:
+                rows = s.row_keys([c for c in s.columns if not c.is_label])[t.rows]
+                again[1].update(met=t.score(), new=t.score(together=rows))
+    if other is not None:
+        for f in PAIR:
+            out[f.__name__] = f(s, other, target, out)
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def _besides(twins, target):
+    """A twin of the answer is a leak, and the answer tests say so already."""
+    pairs = [([c for c in g if c != target], same) for g, same in zip(twins[1]["groups"], twins[1]["exact"])]
+    pairs = [(g, same) for g, same in pairs if len(g) > 1]
+    return sum(len(g) - 1 for g, _ in pairs), {"groups": [g for g, _ in pairs], "exact": [same for _, same in pairs]}
+
+
+def plain(x):
+    """Details hold numbers of numpy here and there; reports and JSON want plain ones."""
+    if isinstance(x, dict):
+        return {str(k): plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple, set)):
+        return [plain(v) for v in x]
+    return x.item() if isinstance(x, np.generic) else x
