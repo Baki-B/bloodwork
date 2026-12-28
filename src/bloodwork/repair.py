@@ -203,7 +203,7 @@ def code(r, sample, target=None, gone=None, converted=False):
         few = [f"df[{f[0]!r}] = df[{f[0]!r}].replace({f[4]!r})" for f in d["columns"] if f[4]]
         many = [f[0] for f in d["columns"] if f[2] and not f[4]]
         if many:
-            few += ["import unicodedata\n\n", getsource(unbreak), "", _each(many, "COLUMN = COLUMN.map(unbreak)")]
+            few += ["import re\n\n", getsource(unbreak), "", _each(many, "COLUMN = COLUMN.map(unbreak)")]
         return "\n".join(few)
     if t == "untidy_names":
         return "df.columns = [' '.join(c.split()) for c in df.columns]"

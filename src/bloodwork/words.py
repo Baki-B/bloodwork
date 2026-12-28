@@ -273,8 +273,11 @@ SAY = {
         "besides": "(Not counting {list}.)",
         "copies_exam": "A test model scores {met} of 100 when copies land on both sides of the exam, and {new} when they do not.",
         "constant_columns": "{list}: the same value in every row.",
-        "twin_columns": "{list}. Each pair says the same thing.",
-        "twin_pair": "{list}. The two say the same thing.",
+        "twin_columns": "{list}. Each pair says {same}.",
+        "twin_groups": "{list}. Each group says {same}.",
+        "twin_pair": "{list}. The two say {same}.",
+        "twin_group": "{list}. All of them say {same}.",
+        "same": ("nearly the same thing", "the same thing, or nearly", "the same thing"),
         "strangers": "{c} has {v} between the numbers",
         "written": "{c} is stored as text, such as {v}",
         "units": "{c} mixes units: {v}",
@@ -375,8 +378,11 @@ SAY = {
         "besides": "({list} sayılmadı.)",
         "copies_exam": "Kopyalar hem eğitime hem sınava düşünce deneme modeli 100 üzerinden {met}, düşmeyince {new} puan alıyor.",
         "constant_columns": "{list}: her satırda aynı değer.",
-        "twin_columns": "{list}. Her çift aynı şeyi söylüyor.",
-        "twin_pair": "{list}. İkisi aynı şeyi söylüyor.",
+        "twin_columns": "{list}. Her çift {same} söylüyor.",
+        "twin_groups": "{list}. Her grup kendi içinde {same} söylüyor.",
+        "twin_pair": "{list}. İkisi {same} söylüyor.",
+        "twin_group": "{list}. Hepsi {same} söylüyor.",
+        "same": ("neredeyse aynı şeyi", "aynı ya da neredeyse aynı şeyi", "aynı şeyi"),
         "strangers": "{c} sütununda sayıların arasında {v} var",
         "written": "{c} yazı olarak duruyor, örneğin {v}",
         "units": "{c} sütununda farklı birimler karışık: {v}",
@@ -712,8 +718,10 @@ def _tell(r, lang, target):
             " " + say["copies_exam"].format(met=whole(d["met"]), new=whole(d["new"])) if d.get("met", 0) - d.get("new", 0) >= 1 else ""
         )
     if t == "twin_columns":
-        return say["twin_pair" if len(d["groups"]) == 1 and len(d["groups"][0]) == 2 else t].format(
-            list=some((" = " if same else " ≈ ").join(g[:4]) + (" …" if len(g) > 4 else "") for g, same in zip(d["groups"], d["exact"]))
+        alone, two = len(d["groups"]) == 1, max(map(len, d["groups"])) == 2
+        return say["twin_pair" if alone and two else "twin_group" if alone else t if two else "twin_groups"].format(
+            list=some((" = " if same else " ≈ ").join(g[:4]) + (" …" if len(g) > 4 else "") for g, same in zip(d["groups"], d["exact"])),
+            same=say["same"][2 if all(d["exact"]) else 1 if any(d["exact"]) else 0],
         )
     if t == "mixed_columns":
         return _capital(some(say[f[1]].format(c=f[0], v=", ".join(q(x) for x in f[2])) for f in d["columns"]) + ".")

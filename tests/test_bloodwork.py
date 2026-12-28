@@ -1102,7 +1102,12 @@ BROKEN = {
 }
 
 
-@pytest.mark.parametrize("text", [*BROKEN, "Güney", "POSPÍŠIL", "plain", "naïve “quote”", "東京", "½ × 3 √2", "Łódź", 3.5, None])
+# Nothing is wrong with these, though the letters would fit another alphabet by chance: l’éclat and an Armenian letter
+FINE = """Güney|POSPÍŠIL|plain|naïve “quote”|東京|½ × 3 √2|Łódź|l’éclat|Théâtre|CAFÉ’S|NESTLÉ®|CAFFÈ™|BEYONCÉ’s|groß…|Spaß“|Paris–Évry|MALMÖ–LUND
+C’è|qu’à|L’Étoile|Kanapéágy|officials…\xa0|Ñ–|—à|Ü”|5×±2""".replace("\n", "|").split("|")
+
+
+@pytest.mark.parametrize("text", [*BROKEN, *FINE, 3.5, None])
 def test_letters_read_wrongly(text):
     assert unbreak(text) == BROKEN.get(text, text)
 

@@ -23,6 +23,8 @@ Safety
 
 Fewer false alarms
 
+- `CAFÉ’S`, `NESTLÉ®` and `l’éclat` are not broken, although their letters would also make a word in another alphabet. In 0.3.0 the repair could have spoiled them.
+- Numbers that are names, such as the number of a volcano, have no stray and no capped values.
 - Two columns of numbers are only called twins when one rises with the other. The latitude and longitude of ten towns are not.
 - No question about zeros where the next values follow closely, such as years of school.
 - A file that is sorted by its answer is out of range, but no longer critical: one shuffle cures it. And nobody is told to shuffle a file that is in the order of time.

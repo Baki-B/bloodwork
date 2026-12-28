@@ -480,7 +480,7 @@ def stray_values(s):
     """A price of 5400 where the next one is 510. Judged by the gap, so that columns with a long tail are left alone."""
     found = []
     for c in s.columns:
-        if not c.is_number or c.is_label or c.distinct < 12:
+        if not c.is_number or c.is_label or c.distinct < 12 or c.is_whole and LABEL.search(c.name):  # a number that is a name
             continue
         ok = np.isfinite(c.values) & ~c.disguised
         order = np.argsort(c.values[ok])
@@ -514,7 +514,7 @@ def capped_values(s):
     """House prices of exactly 500,001, a thousand times. Whatever was above the limit was written down as the limit."""
     found = []
     for c in s.columns:
-        if not c.is_number or c.is_label or c.distinct < 40:
+        if not c.is_number or c.is_label or c.distinct < 40 or c.is_whole and LABEL.search(c.name):
             continue
         ok = np.isfinite(c.values) & ~c.disguised
         order = np.argsort(c.values[ok])
