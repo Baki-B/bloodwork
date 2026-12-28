@@ -436,7 +436,7 @@ def test_long_tails_are_no_strays():
 
 def test_contradictions_give_the_ceiling():
     r = np.random.default_rng(0)
-    d = pd.DataFrame({"a": r.integers(0, 3, N), "b": r.integers(0, 3, N), "y": r.integers(0, 2, N)})
+    d = pd.DataFrame({"a": r.integers(0, 12, N), "b": r.integers(0, 12, N), "y": r.integers(0, 2, N)})
     found = check(d, "y")["contradictions"]
     best = d.groupby(["a", "b"]).y.agg(lambda s: s.value_counts().iloc[0]).sum() / N
     assert found.details["ceiling"] == pytest.approx(best) and found.level == 2
@@ -1361,6 +1361,38 @@ def test_one_hospital_measures_in_another_unit():
     assert "in glucose look like the others divided by 18. Are there two units in it? All of them have “clinic C” in place." in said
     d["unit"] = np.where(d["place"] == "clinic C", "mmol/l", "mg/dl")  # then everybody knows
     assert not check(d)["stray_values"].level
+
+
+def test_patients_who_were_seen_again_break_no_rule():
+    r = np.random.default_rng(7)
+    d = pd.DataFrame({"patient": np.repeat([f"p{i}" for i in range(80)], 30), "x": r.normal(size=2400)})
+    d["seen"] = np.repeat([f"2024-0{1 + i % 9}-{10 + i % 19}" for i in range(80)], 30)
+    again = d.copy()
+    for i in range(12):
+        again.loc[30 * i : 30 * i + 1, "seen"] = f"2025-0{1 + i % 9}-05"  # two rows about the second visit
+    assert not check(again)["broken_rules"].level
+    slips = d.copy()
+    slips.loc[r.choice(2400, 15, replace=False), "seen"] = [f"2023-0{1 + i % 9}-{10 + i}" for i in range(15)]
+    assert check(slips)["broken_rules"].value == 15
+
+
+def test_a_table_of_two_groups_has_no_contradictions():
+    r = np.random.default_rng(8)
+    d = pd.DataFrame({"treatment": r.choice(["lifestyle", "met", "rosi"], 700), "outcome": r.choice(["failure", "success"], 700)})
+    report = check(d, "outcome")
+    assert "contradictions" not in {x.test for x in report.results}
+    report = check(d.assign(age=r.integers(20, 70, 700), town=r.integers(0, 3, 700)), "outcome")
+    assert "contradictions" in {x.test for x in report.results}
+
+
+def test_rows_without_a_name_are_not_one_person():
+    r = np.random.default_rng(9)
+    home, away = r.integers(0, 5, (2, 900))
+    team = np.array([f"team {i}" for i in range(30)])
+    d = pd.DataFrame({"home": home, "away": away, "a": r.choice(team, 900), "b": r.choice(team, 900)})
+    d["winner"] = np.where(home > away, d["a"], np.where(home < away, d["b"], None))
+    d["result"] = np.where(home > away, "home", np.where(home < away, "away", "draw"))
+    assert "same_group" not in {x.test for x in check(d, "result").findings}
 
 
 def test_a_time_of_day_decides_nothing():

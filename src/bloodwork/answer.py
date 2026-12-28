@@ -497,8 +497,10 @@ def same_group(t):
     if best is None:
         return None
     alike, c, groups = best
+    who = c.codes[t.rows].astype(np.int64)
+    who[who < 0] = c.distinct + np.arange((who < 0).sum())  # nobody knows who that was: each of them stands alone
     # what a model reaches that remembers whom it has met, against one that is only asked about new ones
-    met, new = max(t.score(), 100 * t.told[c.name]), t.score(together=c.codes[t.rows], without=[c.name])
+    met, new = max(t.score(), 100 * t.told[c.name]), t.score(together=who, without=[c.name])
     return max(0.0, met - new), {"column": c.name, "groups": groups, "each": n / groups, "met": met, "new": new}
 
 
@@ -508,12 +510,15 @@ def _is_id(c):
 
 
 def contradictions(t):
-    """Rows that are equal in every column but have another answer. No model can get these right."""
+    """Rows that are equal in every column but have another answer. No model can get these right. A table with only a few different
+    rows, such as treatment and sex, is a summary of groups and no exam with two solutions."""
     cols = [c for c in t.others if (c.name not in t.leaks or c.name in t.perhaps) and not c.is_label]
     if not cols:
         return None
     _, g = np.unique(t.s.row_keys(cols)[t.rows], return_inverse=True)
     n = len(t.rows)
+    if n >= 10 * (g.max() + 1):
+        return None
     if t.is_class:
         pairs = pd.Series(g.astype(np.int64) * t.k + t.y).value_counts()
         best = pairs.groupby(pairs.index // t.k).max().sum()

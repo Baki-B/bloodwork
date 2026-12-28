@@ -467,6 +467,9 @@ def _disagree(a, b, pick):
     fine = np.bincount(group[rare], k[rare], len(start)) == off
     if (off > 0).any() and fine[off > 0].mean() < 0.8:
         return None
+    again = k[rare & (k >= 2)].sum() >= 0.5 * k[rare].sum()
+    if again and b.distinct >= 20 and (off > 0).sum() >= 8:  # slips do not agree with each other: a patient was seen on a second day
+        return None
     once = b.counts[pairs[rare] % b.distinct] <= 2  # a value that occurs nowhere else is a slip, not another truth
     if k[rare].sum() > (0.05 if (once * k[rare]).sum() >= 0.8 * k[rare].sum() else 0.02) * n:
         return None

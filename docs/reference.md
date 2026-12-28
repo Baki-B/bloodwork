@@ -66,7 +66,7 @@ not decide the score. Below 0 counts as 0.
 | Answer can be calculated * | a sum or product of columns explains 99.9% of the answer, or two columns that know little alone give away 97% together |
 | Known only afterwards * | the notes say so, or the name sounds like it (`duration`, `result`, `reason`, `paid`, `discharged`, or the name of the answer inside a longer name) and the test model loses 10 points without the column. Critical only with notes, and then no exam sees the column any more |
 | Rows that belong together, answer drifts with time, sorted by answer * | the test model loses 10 points in an honest exam: new people instead of known ones, later days instead of shuffled ones, the last 20% of the file instead of a shuffled part. Critical from 25 points, except for a sorted file, which only needs shuffling. A file in the order of time is not called sorted: there the last part is the honest exam |
-| Contradicting rows * | equal rows with different answers cost a perfect model 5%. Critical from 20%. Sure leaks are left out, they would hide it |
+| Contradicting rows * | equal rows with different answers cost a perfect model 5%. Critical from 20%. Sure leaks are left out, they would hide it. Not asked when every row comes ten times on average: such a table is a summary of groups |
 | Wrong answers | the judge says that more answers go against the test model than unusual rows normally explain, see below. Not asked when the model scores under 10 points |
 | Most common answer * | 90% of the rows have the same answer, or a class has fewer than 10 rows. Critical from 98% |
 | Rows per column * | under 10, an old rule of thumb for simple models. Critical under 1 |

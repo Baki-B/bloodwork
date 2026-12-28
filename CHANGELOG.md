@@ -30,6 +30,9 @@ Fewer false alarms
 - Rows that only differ in their number, such as two postcodes of one town, are out of range but not critical, unless a model is to learn from them.
 - Two columns of numbers are only called twins when one rises with the other. The latitude and longitude of ten towns are not.
 - All years of China and India lie far above those of the other countries. Values that belong to whole groups are no strays any more. And a time of day, such as `17:11:40`, decides nothing.
+- Patients who were seen a second day do not break the rule that a patient has one day of admission.
+- A table with only a few different rows, such as treatment and sex, no longer contradicts itself. It is a summary of groups.
+- Rows without a name are not all one person.
 - No question about zeros where the next values follow closely, such as years of school.
 - A file that is sorted by its answer is out of range, but no longer critical: one shuffle cures it. And nobody is told to shuffle a file that is in the order of time.
 - A strong column is no answer leak when the test model hardly misses it. The smell of a mushroom tells a lot, and the other columns know the rest.
