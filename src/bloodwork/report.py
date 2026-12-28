@@ -65,7 +65,9 @@ class Report:
             return ui["question"]
         return (
             ui["found"]
-            if r.test in FOUND or r.test in ("duplicate_rows", "shared_rows", "answer_leak")
+            if r.test in FOUND
+            or r.test in ("duplicate_rows", "shared_rows", "answer_leak")
+            or (r.test == "empty_cells" and r.value <= r.limit)  # few cells, but rows without any
             else ui["low"]
             if r.low
             else ui["flags"][1]

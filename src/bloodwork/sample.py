@@ -116,6 +116,7 @@ CODES = {
     float(x) for k in (2, 3, 4, 5, 6, 7) for x in (10**k - 1, 10**k - 2, 10**k - 3, 10**k - 4, 8 * (10**k - 1) // 9, 7 * (10**k - 1) // 9)
 }
 CODES |= {-x for x in CODES} | {-float(x) for x in range(1, 10)} | {-999.25}
+POINT = {-0.99, -9.99, -99.9, -99.99, -999.9, -999.99, -9999.9, -9999.99}  # the same where the column has a decimal point
 WRITTEN = re.compile(
     r"^\s*(\(?-?)\s*(US\$|USD|EUR|GBP|TRY|TL|Rs\.?|[$€£¥₺₹₽])?\s*(-?\d[\d.,'\u00a0\u202f ]*?)\s*([^\d\s.,'()-][^\d()]{0,9}?)?\s*(\)?)\s*$"
 )
@@ -206,6 +207,8 @@ class Column:
                     "Null",
                     "Nil",
                 )
+        elif self.distinct >= 100 and sum(bool(re.search(r"[^\W\d_]{4}", t)) for t in some) >= 0.7 * len(some):
+            self.disguised &= ~((self.counts <= max(1, 0.0005 * self.filled)) & np.isin(self.texts.astype(str), ["Nan", "None"]))
         if self.distinct >= 100 and sum(bool(CAPITALS.fullmatch(t)) for t in some) >= 0.9 * len(some):
             for i in np.flatnonzero(self.disguised & (self.counts <= 3)):  # NAN is the airport of Nadi, and UNK that of Unalakleet
                 self.disguised[i] = not CAPITALS.fullmatch(self.texts[i])
@@ -310,9 +313,10 @@ class Column:
         """-999 is a blank when it repeats and stands far away from everything else in the column. So do 98 and 99 side by side."""
         v = self.values
         fine = np.isfinite(v) & ~self.disguised
-        whole = fine & (v == np.round(v)) & (self.counts >= 2)
+        point = np.isin(v, list(POINT))
+        whole = fine & ((v == np.round(v)) | point) & (self.counts >= 2)
         below = fine & (v < 0)
-        known = whole & np.isin(v, list(CODES))
+        known = whole & (np.isin(v, list(CODES)) | point)
         for sign, mine in ((-1, known & below | whole & below & (below.sum() == 1)), (1, known & ~below)):
             size = np.floor(np.log10(np.maximum(np.abs(v), 1)))
             for k in np.unique(size[mine]):
@@ -333,8 +337,12 @@ class Column:
                 if low >= 0:
                     # -1 next to 0, 1, 2 may be a measurement, unless there is a gap or it is far more common than they are
                     usual = np.median(self.counts[rest & (v <= near[-1])])
-                    wide = (low - v >= 9) | (group.sum() == 1) & ((spread >= 20) | (v < -1) & (self.counts >= 5))
-                    far |= (jump > max(1, 1.5 * np.diff(near).max())) & wide | (spread >= 20) & (self.counts >= 5 * usual) | (v <= -66)
+                    wide = (low - v >= 9) | (group.sum() == 1) & ((spread >= 20) | ((v < -1) | point) & (self.counts >= 5))
+                    far |= (
+                        (jump > np.maximum(np.where(point, 0.9, 1), 1.5 * np.diff(near).max())) & wide
+                        | (spread >= 20) & (self.counts >= 5 * usual)
+                        | (v <= -66)
+                    )
                 self.disguised |= group & far
 
     @property

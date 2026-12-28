@@ -81,9 +81,11 @@ class Rule:
         return None
 
 
-def broken_rules(s):
-    """Rows that break a rule which nearly all others keep. The rule with the fewest exceptions comes first."""
-    found = sorted((r for r in s.rules if len(r.broken)), key=lambda r: len(r.broken) / r.of)
+def broken_rules(s, answer=None):
+    """Rows that break a rule which nearly all others keep. The rule with the fewest exceptions comes first. Where the answer is not
+    what a column says, that is a matter for wrong_answers."""
+    rules = [r for r in s.rules if len(r.broken) and not (r.kind == "decides" and answer in r.columns[1:])]
+    found = sorted(rules, key=lambda r: len(r.broken) / r.of)
     rows = np.unique(np.concatenate([r.broken for r in found])) if found else []
     return len(rows), {
         "rules": [

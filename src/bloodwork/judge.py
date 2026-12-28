@@ -139,7 +139,7 @@ def _steps(value, high, critical):
 def _judge(test, v, d, p90):
     """Returns (level, limit). The reasons for the limits are in docs/reference.md."""
     if test == "empty_cells":
-        return _steps(v, p90, None), p90
+        return HIGH if d["rows"] else _steps(v, p90, None), p90
     if test == "emptiest_column":
         return _steps(v, 0.5, None), 0.5
     if test == "disguised_blanks":

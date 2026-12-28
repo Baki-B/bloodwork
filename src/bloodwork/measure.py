@@ -6,6 +6,7 @@ import numpy as np
 
 from .answer import ANSWER, SURE, Target, answer_leak, formula_leak
 from .pair import PAIR
+from .rules import broken_rules
 from .sample import Sample
 from .table import COLUMNS, TABLE, share
 
@@ -28,7 +29,10 @@ def measure(s: Sample, target=None, other: Sample | None = None):
                 if f in (answer_leak, formula_leak) and found:
                     t.leaks += found[1].get("found", [])
                     t.perhaps += [c for c in found[1].get("found", []) if f is answer_leak and t.told[c] < SURE]
+                if f is formula_leak and not (found and found[0]):
+                    _honest(out.get("answer_leak"), t)
             out["twin_columns"] = _besides(out["twin_columns"], target)
+            out["broken_rules"] = broken_rules(s, target)
             again = out["duplicate_rows"]
             if again and again[1]["copies"]:
                 rows = s.row_keys([c for c in s.columns if not c.is_label])[t.rows]
@@ -37,6 +41,14 @@ def measure(s: Sample, target=None, other: Sample | None = None):
         for f in PAIR:
             out[f.__name__] = f(s, other, target, out)
     return {k: v for k, v in out.items() if v is not None}
+
+
+def _honest(leak, t):
+    """A strong column that the model does not miss when it is gone: the others know as much, so there is no secret in it."""
+    if leak and leak[1]["level"] == 1 and leak[1]["how"] == "strong" and leak[1]["with"] - leak[1]["without"] < 3:
+        t.leaks = [c for c in t.leaks if c not in leak[1]["found"]]
+        t.perhaps = []
+        leak[1].update(level=0, found=[])
 
 
 def _besides(twins, target):

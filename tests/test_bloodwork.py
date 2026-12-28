@@ -2,6 +2,7 @@
 
 import http.server
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -1318,6 +1319,71 @@ def test_namibia_is_no_blank(tmp_path, monkeypatch):
 def test_north_america_is_no_blank(tmp_path):
     (tmp_path / "t.csv").write_text("land,where\n" + "".join(f"{i},{x}\n" for i, x in enumerate(["AF", "AS", "EU", "NA", "OC", "SA"] * 9)))
     assert "it is North America" in " ".join(check(tmp_path / "t.csv").text().split())
+
+
+def test_files_that_were_put_together(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    d = clean()
+    text = d.iloc[:500].to_csv(index=False) + ",,,,,\n" * 7 + d.iloc[500:].to_csv(index=False)
+    Path("t.csv").write_text(text)
+    report = check("t.csv", "left")
+    said = " ".join(report.text().split())
+    assert (
+        re.search(r"Empty cells \S+ found", said)
+        and "7 rows are completely blank." in said
+        and "1 row holds the names of the columns once more." in said
+    )
+    assert not any(f[1] == "strangers" for f in report["mixed_columns"].details["columns"])
+    space = {}
+    exec(report.script(), space)
+    assert len(space["df"]) == N and pd.api.types.is_numeric_dtype(space["df"]["age"]) and space["df"]["pay"].sum() == d["pay"].sum()
+
+
+def test_a_file_of_words_without_names(tmp_path):
+    r = np.random.default_rng(3)
+    d = pd.DataFrame(
+        {
+            i: r.choice(x, 200)
+            for i, x in enumerate((["40-49", "50-59", "60-69"], ["yes", "no"], ["left", "right"], ["low", "high"], ["a", "b"]))
+        }
+    )
+    d.to_csv(tmp_path / "t.csv", index=False, header=False)
+    report = check(tmp_path / "t.csv")
+    assert report.sample.n == 200 and report.sample.unnamed and "The file has no column names" in report.text()
+    d.columns = ["age", "node", "side", "grade", "group"]
+    d.to_csv(tmp_path / "t.csv", index=False)
+    assert not check(tmp_path / "t.csv").sample.unnamed
+
+
+def test_codes_for_blanks_with_a_decimal_point():
+    r = np.random.default_rng(0)
+    d = pd.DataFrame(
+        {"sd": r.uniform(0.05, 1.2, 400).round(2), "doubt": r.uniform(0.05, 0.6, 400).round(2), "profit": r.normal(0, 3, 400).round(2)}
+    )
+    d.loc[:90, ["sd", "doubt"]] = -9.99, -0.99
+    d.loc[91, "doubt"] = 0
+    d.loc[:1, "profit"] = -0.99
+    assert [f[0] for f in check(d)["disguised_blanks"].details["columns"]] == ["sd", "doubt"]
+
+
+def test_a_strong_column_that_nobody_misses_is_no_leak():
+    r = np.random.default_rng(1)
+    y = r.integers(0, 2, 600)
+    d = pd.DataFrame(
+        {"smell": np.where(r.random(600) < 0.03, 1 - y, y)} | {f"x{i}": y + r.normal(0, 0.35, 600) for i in range(6)} | {"y": y}
+    )
+    report = check(d, "y")
+    assert report["answer_leak"].details["columns"][0][1] > 0.85 and not report["answer_leak"].level
+    alone = check(d[["smell", "x0", "y"]].assign(x0=r.normal(size=600)), "y")
+    assert alone["answer_leak"].level  # here nothing else knows the answer
+
+
+def test_where_the_answer_differs_from_a_column_no_rule_is_broken():
+    r = np.random.default_rng(2)
+    smell = r.integers(0, 12, 900)
+    d = pd.DataFrame({"smell": [f"kind {x}" for x in smell], "y": np.where(smell % 2, "good", "bad"), "x": r.normal(size=900)})
+    d.loc[:4, "y"] = "bad"
+    assert "broken_rules" not in {x.test for x in check(d, "y").findings} and "broken_rules" in {x.test for x in check(d).findings}
 
 
 def test_airports_may_be_called_nan():

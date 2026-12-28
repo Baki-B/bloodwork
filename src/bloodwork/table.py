@@ -24,7 +24,8 @@ def share(part, whole):
 
 
 def empty_cells(s: Sample):
-    return share(sum(c.missing for c in s.columns), s.n * len(s.columns)), {}
+    blank = np.logical_and.reduce([c.codes < 0 for c in s.columns]) if len(s.columns) > 1 else np.zeros(s.n, bool)
+    return share(sum(c.missing for c in s.columns), s.n * len(s.columns)), {"rows": int(blank.sum())}
 
 
 def emptiest_column(s):
@@ -249,8 +250,23 @@ def twin_columns(s):
     return sum(len(g) - 1 for g in found.values()), {"groups": list(found.values()), "exact": [exact.get(k, True) for k in found]}
 
 
+def _names_again(s):
+    """How many rows hold the names of the columns once more? That happens when files are put together."""
+    hits = np.zeros(s.n, int)
+    for c in s.columns:
+        if c.texts is not None:
+            hits += np.append(np.array([str(t).strip() == c.name.strip() for t in c.texts], bool), False)[c.codes]
+    return int((hits >= max(2, 0.5 * len(s.columns))).sum())
+
+
 def mixed_columns(s):
-    found = [[c.name, "strangers", c.strangers[:3], len(c.strangers)] for c in s.columns if c.strangers]
+    found, again = [], _names_again(s) if any(c.strangers for c in s.columns) else 0
+    if again:
+        found.append([next(c.name for c in s.columns if c.name.strip() in c.strangers), "header", [], again])
+    for c in s.columns:
+        if c.strangers:
+            odd = [t for t in c.strangers if not again or t.strip() != c.name.strip()]
+            found.append([c.name, "strangers" if odd else "number", odd[:3], len(odd)])
     for c in s.columns:
         if c.written:  # the most common text that shows why pandas sees no number
             plain = np.array([str(t).strip().lstrip("-").replace(".", "", 1).isdigit() for t in c.texts])
@@ -431,7 +447,7 @@ def date_trouble(s):
             if c.texts is not None and not c.is_number:  # sizes such as 6-25 and genes such as SEPT2 do not survive Excel
                 real = np.flatnonzero(~c.disguised)
                 at = [i for i in real if 5 <= len(c.texts[i]) <= 8 and BY_EXCEL.fullmatch(c.texts[i].strip())]
-                if 0 < len(at) < len(real):
+                if at and c.counts[at].sum() < 0.5 * c.counts[real].sum():
                     first = max(at, key=lambda i: c.counts[i])
                     found.append([c.name, "excel", str(c.texts[first]), int(c.counts[at].sum()), None])
             continue

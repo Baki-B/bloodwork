@@ -14,6 +14,7 @@ Reading files
 - `.bz2`, `.xz`, `.arff`, `.xlsm`, zip files with one table in them (also from a Mac, which adds files of its own), and the largest sheet when the first one is only a cover.
 - The address of a file on the web: `bloodwork https://…/titanic.csv`.
 - JSON lines are no longer cut at rare line marks inside of a text, and a damaged line is named.
+- A file of words without a line of names is noticed, such as `'40-49','premeno','15-19'`.
 - In Python: whatever pandas can turn into a table, and lazy frames of polars.
 
 Safety
@@ -30,6 +31,7 @@ Fewer false alarms
 - Two columns of numbers are only called twins when one rises with the other. The latitude and longitude of ten towns are not.
 - No question about zeros where the next values follow closely, such as years of school.
 - A file that is sorted by its answer is out of range, but no longer critical: one shuffle cures it. And nobody is told to shuffle a file that is in the order of time.
+- A strong column is no answer leak when the test model hardly misses it. The smell of a mushroom tells a lot, and the other columns know the rest.
 - A year that explains the answer, as in a growing series, is no answer leak, and a table without its uncertain leaks no longer counts as contradicting itself.
 - Codes with letters in a column called `code` or `version` are no numbers with text between them. `y` next to `x` is a place, not the answer.
 
@@ -40,6 +42,8 @@ New
 - A grade that was cut from the points is an answer leak in small tables too.
 - `2/23/37` is 1937, and pandas takes it for 2037. The report says so and the script turns it back. A film that was released in 2046 is an impossible value, as is a launch in 2918.
 - Pieces below zero are reported when they are few: they may have been sent back.
+- Rows that are completely blank, and rows that hold the names of the columns once more: signs of files that were put together. The script removes both and the columns are numbers again.
+- `-9.99` and `-0.99` are codes for blanks, as in the measurements of carbon dioxide on Mauna Loa.
 - `NA` among codes of countries is Namibia, among those of continents North America, and pandas reads it as a blank. Excel: `25-Jun` among other texts was `6-25` once, and `2-Sep` the gene SEPT2.
 - `--ignore duplicate_rows` accepts a finding that you have looked at, so that `--strict` can pass.
 - Months without a day (`2024-12`, `Dec 2024`, `Dec-24`, `12/2024`), days as `20241231` and years as `82` are time as well.

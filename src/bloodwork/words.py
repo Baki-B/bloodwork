@@ -265,6 +265,8 @@ NAMES = {
 SAY = {
     "en": {
         "empty_cells": "{pct} of all cells are blank.",
+        "blank_rows": "{k} rows are completely blank.",
+        "header": "{k} rows hold the names of the columns once more. Were several files put together?",
         "blank": "{c} is {p} blank",
         "disguised_blanks": "{list}. To pandas these are ordinary values, not blanks.",
         "polluted": "In a number column they go into every average.",
@@ -379,6 +381,8 @@ SAY = {
     },
     "tr": {
         "empty_cells": "Boş hücrelerin oranı {pct}.",
+        "blank_rows": "{k} satır bomboş.",
+        "header": "{k} satırda sütun adları yeniden yazılmış. Birkaç dosya mı birleştirildi?",
         "blank": "{c} {p} boş",
         "disguised_blanks": "{list}. Pandas bunları boşluk değil, sıradan değer sanır.",
         "polluted": "Sayı sütununda durdukları için bütün ortalamalara karışıyorlar.",
@@ -501,6 +505,8 @@ ONE = {  # what English says of a single one. Turkish makes no difference
     "unanswered_rows": "1 row has no answer.",
     "shared_rows": "1 row of the test file is also in the training file.",
     "broken": "1 row had too many cells and was left out.",
+    "blank_rows": "1 row is completely blank.",
+    "header": "1 row holds the names of the columns once more. Were several files put together?",
     "doubts": "worth a look: row {rows}",
 }
 
@@ -753,8 +759,13 @@ def _tell(r, lang, target):
             list=some((" = " if same else " ≈ ").join(g[:4]) + (" …" if len(g) > 4 else "") for g, same in zip(d["groups"], d["exact"])),
             same=say["same"][2 if all(d["exact"]) else 1 if any(d["exact"]) else 0],
         )
+    if t == "empty_cells":
+        rows = counted(say, "blank_rows", d["rows"], lang).format(k=n(d["rows"]))
+        return " ".join([say[t].format(pct=p(r.value))] * (r.value > r.limit) + [rows] * (d["rows"] > 0))
     if t == "mixed_columns":
-        return _capital(some(say[f[1]].format(c=f[0], v=", ".join(q(x) for x in f[2])) for f in d["columns"]) + ".")
+        again = [counted(say, "header", f[3], lang).format(k=n(f[3])) for f in d["columns"] if f[1] == "header"]
+        rest = [say[f[1]].format(c=f[0], v=", ".join(q(x) for x in f[2])) for f in d["columns"] if f[1] not in ("header", "number")]
+        return " ".join(again + ([_capital(some(rest) + ".")] if rest else []))
     if t == "codes_as_numbers":
         said = (say[kind if kind in ("namibia", "america") else "becomes"].format(c=c, a=a, b=b) for c, a, b, kind in d["columns"])
         return _capital(say[t].format(list=some(said)))

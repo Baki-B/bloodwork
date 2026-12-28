@@ -114,6 +114,14 @@ def _has_no_names(first, second) -> bool:
     return not all(x == int(x) for x in numbers if np.isfinite(x)) or any(x >= y for x, y in zip(numbers, numbers[1:]))
 
 
+def _comes_again(first, below):
+    """Do the words of the first line come again as values, some here and some there? Then it holds data. When they come again all in
+    one row, several files were put together."""
+    rows = [r for r in below if len(r) == len(first) and sum(a == b for a, b in zip(first, r)) < 0.9 * len(first)]
+    words = [i for i, x in enumerate(first) if x]
+    return len(words) >= 4 and sum(any(r[i] == first[i] for r in rows) for i in words) >= 0.7 * len(words)
+
+
 def _above_numbers(row, below):
     """Is there a word in this row where the rows below have numbers? Then it holds the names of the columns."""
     return any(
@@ -156,7 +164,7 @@ def layout(text, name):
     if above and (at or above[0] and above[at] > at):
         told["skiprows"] = above[at]
     first, below = cells[at] if cells else [], cells[at + 1 :]
-    if below and _has_no_names(first, below[0]):
+    if below and (_has_no_names(first, below[0]) or _comes_again(first, below)):
         return told | {"header": None, "names": [f"column_{i + 1}" for i in range(max(len(first), len(below[0])))]}
     w, k = Counter(map(len, below)).most_common(1)[0] if below else (0, 0)
     more = w - len(first)

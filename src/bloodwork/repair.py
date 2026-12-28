@@ -17,6 +17,7 @@ from .words import visible
 
 # The order in which the steps make sense: first what is a value at all, then how it is written, then rows, then columns
 ORDER = [
+    "empty_cells",
     "disguised_blanks",
     "broken_letters",
     "mixed_columns",
@@ -104,6 +105,8 @@ def code(r, sample, target=None, gone=None, converted=False):
             return f"df.{how}]"
         return f"df.{how}, {names!r}]" if how.startswith("loc") else f"df[{names!r}].{how}]"
 
+    if t == "empty_cells":
+        return "df = df.dropna(how='all')" if d["rows"] else ""
     if t == "emptiest_column":
         bad = [(c, v) for c, v in d["columns"] if v > r.limit and c not in gone and c != target]
         keep = list({(column[c].codes < 0).tobytes(): c for c, v in reversed(bad) if v < 1}.values())[
@@ -176,7 +179,9 @@ def code(r, sample, target=None, gone=None, converted=False):
     if t == "mixed_columns":
         out, plain, styles = [], [], {}
         for f in d["columns"]:
-            if f[1] == "strangers" and not column[f[0]].written:
+            if f[1] == "header":
+                out.append(f"df = df[df[{f[0]!r}].astype(str).str.strip() != {f[0].strip()!r}]")
+            elif f[1] in ("strangers", "number") and not column[f[0]].written:
                 plain.append(f[0])
             elif f[1] == "written":
                 c = column[f[0]]
