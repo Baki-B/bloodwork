@@ -9,6 +9,7 @@ import pandas as pd
 
 from .letters import unbreak
 from .meaning import impossible_values
+from .names import words
 from .personal import EMAIL, kind_of
 from .rules import broken_rules
 from .sample import EXACT, LABEL, Column, Sample
@@ -176,7 +177,7 @@ def _same_kind(a, b):
 
 def twin_columns(s):
     """Columns that say the same thing: equal, renamed, in other units, rounded, or equal in nearly every row."""
-    cols = [c for c in s.columns if c.distinct > 1]
+    cols = [c for c in s.columns if c.distinct > 1 and c.filled >= min(10, 0.5 * s.n)]  # two filled cells agree easily
     pick = np.arange(s.n) if s.n <= MOST else np.sort(np.random.default_rng(0).choice(s.n, MOST, replace=False))
     rows = len(np.unique(s.row_keys(s.columns)[pick]))
     leader = {c.name: c.name for c in cols}
@@ -221,10 +222,10 @@ def twin_columns(s):
         for i, j in zip(*np.nonzero(np.triu(ok, 1))):
             join(numbers[i].name, numbers[j].name, bool(r[i, j] > 0.999999))
 
-    words = [c for c in cols if c.distinct <= (50 if c.is_number else 1000) and c.distinct <= 0.5 * rows][:80]
-    codes = {c.name: c.codes[pick] + 1 for c in words}
-    for i, a in enumerate(words):
-        for b in words[i + 1 :]:
+    few = [c for c in cols if c.distinct <= (50 if c.is_number else 1000) and c.distinct <= 0.5 * rows][:80]
+    codes = {c.name: c.codes[pick] + 1 for c in few}
+    for i, a in enumerate(few):
+        for b in few[i + 1 :]:
             if abs(a.distinct - b.distinct) > max(2, 0.2 * max(a.distinct, b.distinct)) or root(a.name) == root(b.name):
                 continue
             table = np.bincount(codes[a.name] * (b.distinct + 1) + codes[b.name], minlength=(a.distinct + 1) * (b.distinct + 1)).reshape(
@@ -259,9 +260,11 @@ def spelling_variants(s):
         if c.is_number or c.texts is None or c.dates or not 2 <= c.distinct <= 5000 or c.distinct > 0.5 * c.filled:
             continue
         groups = {}
+        exact = {"unit", "units", "uom", "symbol", "einheit", "birim"} & set(words(c.name))  # S and s are siemens and seconds
         for i, (t, k) in enumerate(zip(c.texts, c.counts)):
             if not c.disguised[i]:
-                groups.setdefault(SEPARATORS.sub(" ", t.strip()).rstrip(".").casefold(), []).append((int(k), t))
+                key = SEPARATORS.sub(" ", t.strip()).rstrip(".")
+                groups.setdefault(key if exact else key.casefold(), []).append((int(k), t))
         change = {}
         for g in groups.values():
             g.sort(reverse=True)
@@ -285,10 +288,10 @@ def spelling_variants(s):
     return len(found), {"columns": found}
 
 
-def _initials(words):
+def _initials(known):
     """M and F next to Male and Female, Y and N next to Yes and No. Every single letter has to stand for exactly one longer word."""
-    letters, longer = [w for w in words if len(w) == 1 and w.isalpha()], [w for w in words if len(w) > 1]
-    if len(letters) < 2 or len(words) > 20 or max(map(len, longer), default=0) < 3:
+    letters, longer = [w for w in known if len(w) == 1 and w.isalpha()], [w for w in known if len(w) > 1]
+    if len(letters) < 2 or len(known) > 20 or max(map(len, longer), default=0) < 3:
         return {}
     means = {a: [w for w in longer if w[0] == a] for a in letters}
     return {a: w[0] for a, w in means.items()} if all(len(w) == 1 for w in means.values()) else {}
@@ -372,7 +375,8 @@ def broken_letters(s):
                 hit.append((int(c.counts[i]), t, fixed if fixed != t else None))
         if hit:
             hit.sort(key=lambda h: (h[2] is None, -h[0]))
-            found.append([c.name, hit[0][1], hit[0][2], k])
+            few = {t: fixed for _, t, fixed in hit if fixed} if len(hit) <= 12 else {}
+            found.append([c.name, hit[0][1], hit[0][2], k, few])
     found.sort(key=lambda f: -f[3])
     return len(found), {"columns": found}
 

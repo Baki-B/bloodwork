@@ -197,8 +197,11 @@ def code(r, sample, target=None, gone=None, converted=False):
             )
         return "\n".join(out)
     if t == "broken_letters":
-        names = [f[0] for f in d["columns"] if f[2]]
-        return f"import unicodedata\n\n\n{getsource(unbreak)}\n\n{_each(names, 'COLUMN = COLUMN.map(unbreak)')}" if names else ""
+        few = [f"df[{f[0]!r}] = df[{f[0]!r}].replace({f[4]!r})" for f in d["columns"] if f[4]]
+        many = [f[0] for f in d["columns"] if f[2] and not f[4]]
+        if many:
+            few += ["import unicodedata\n\n", getsource(unbreak), "", _each(many, "COLUMN = COLUMN.map(unbreak)")]
+        return "\n".join(few)
     if t == "untidy_names":
         return "df.columns = [' '.join(c.split()) for c in df.columns]"
     if t == "stray_values":

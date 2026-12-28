@@ -290,6 +290,7 @@ SAY = {
         "not_above": "{what} cannot be above {b}",
         "not_negative": "{what} cannot be negative",
         "by_note": "by your notes it",
+        "refund": "Or something was sent back or paid back and written down like this, so look at the rows first.",
         "many_out": "That is much of the column, so the notes may speak of another unit.",
         "future": "that day has not come yet",
         "never_after": "{a} is never after {b}",
@@ -387,6 +388,7 @@ SAY = {
         "not_above": "{what} {b} üstünde olamaz",
         "not_negative": "{what} eksi olamaz",
         "by_note": "notlarına göre bu değer",
+        "refund": "Belki de bir iade ya da geri ödeme böyle yazılmıştır, önce satırlara bak.",
         "many_out": "Bu, sütunun önemli bir kısmı; notlar başka bir birimden söz ediyor olabilir.",
         "future": "o gün daha gelmedi",
         "never_after": "{a}, {b} tarihinden sonra olmuyor",
@@ -483,7 +485,7 @@ WHY = {
         "spelling_variants": "To a computer these are different categories.",
         "broken_letters": "The text was read with the wrong alphabet once and saved like that. Names no longer match anything.",
         "untidy_names": 'df["name"] fails with KeyError, and on the screen the name looks right.',
-        "impossible_values": "It is a typing error, or a code for something else, such as a return or a refund. As it stands, it goes into every average.",
+        "impossible_values": "It is a typing error or a code for something else, and it goes into every average.",
         "broken_rules": "Nobody wrote this rule down, the table keeps it by itself in nearly every row. The few exceptions are typing errors, shifted cells or real special cases. Any of the columns may be the wrong one.",
         "stray_values": "Often a typing error, sometimes the most interesting row in the table. Look before you delete.",
         "capped_values": "Whatever lay beyond the limit was written down as the limit. A model learns that nothing ever goes further.",
@@ -522,7 +524,7 @@ WHY = {
         "spelling_variants": "Bilgisayar için bunlar ayrı kategoriler.",
         "broken_letters": "Metin bir kez yanlış alfabeyle okunup öyle kaydedilmiş. Bu adlar artık hiçbir şeyle eşleşmez.",
         "untidy_names": 'df["ad"] KeyError verir, oysa ekranda ad doğru görünür.',
-        "impossible_values": "Ya yazım hatası ya da başka bir şeyin kodudur, örneğin iade ya da geri ödeme. Böyle kalırsa bütün ortalamalara karışır.",
+        "impossible_values": "Ya yazım hatası ya da başka bir şeyin kodudur ve bütün ortalamalara karışır.",
         "broken_rules": "Bu kuralı kimse yazmadı, tablo neredeyse her satırda kendiliğinden uyuyor. Uymayan birkaç satır ya yazım hatası ya kaymış hücre ya da gerçek bir istisna. Yanlış olan, bu sütunların herhangi biri olabilir.",
         "stray_values": "Çoğu zaman yazım hatasıdır, bazen de tablonun en ilginç satırı. Silmeden önce bak.",
         "capped_values": "Sınırın ötesindeki her şey sınırın kendisi olarak yazılmış. Model hiçbir şeyin daha ileri gitmediğini öğrenir.",
@@ -717,7 +719,7 @@ def _tell(r, lang, target):
         return (
             some(
                 say["in"].format(c=c, v=say["should"].format(a=q(a), b=q(b)) if b else say["lost"].format(a=q(a)))
-                for c, a, b, _ in d["columns"]
+                for c, a, b, *_ in d["columns"]
             )
             + "."
         )
@@ -827,7 +829,11 @@ def _tell(r, lang, target):
 
 
 def why(r, lang):
-    return SAY[lang]["late_why"] if r.test == "known_too_late" and r.details["found"] else WHY[lang][r.test]
+    if r.test == "known_too_late" and r.details["found"]:
+        return SAY[lang]["late_why"]
+    if r.test == "impossible_values" and any(f[1] in ("count", "money") for f in r.details["columns"]):
+        return f"{WHY[lang][r.test]} {SAY[lang]['refund']}"
+    return WHY[lang][r.test]
 
 
 def _limits(kind, low, high, lang):
