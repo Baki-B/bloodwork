@@ -15,7 +15,8 @@ def measure(s: Sample, target=None, other: Sample | None = None):
     out = {f.__name__: f(s) for f in TABLE + COLUMNS}
     said = {(f[0], v) for f in out["impossible_values"][1]["columns"] for v in f[5]}  # one finding for one value
     stray = [f for f in out["stray_values"][1]["columns"] if (f[0], f[5]) not in said]
-    out["stray_values"] = sum(f[1] for f in stray), {"columns": stray}
+    scales = out["stray_values"][1]["scales"]
+    out["stray_values"] = sum(f[1] for f in stray + scales), {"columns": stray, "scales": scales}
     never = {f[0] for f in out["impossible_values"][1]["columns"] if (f[2] or 0) > 0}  # a year 0 is no year, whether left out or not
     zeros = [f for f in out["zero_blanks"][1]["columns"] if f[0] not in never]
     out["zero_blanks"] = share(sum(f[1] for f in zeros), s.n * len(s.columns)), {"columns": zeros}

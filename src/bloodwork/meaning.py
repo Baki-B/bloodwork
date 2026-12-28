@@ -92,7 +92,7 @@ def kind_of(c, others=()):
 
 def never_zero(name):
     w = words(name)
-    return any(x in NEVER_ZERO for x in w) and not any(x in OTHER for x in w)
+    return {"heart", "rate"} <= set(w) or any(x in NEVER_ZERO for x in w) and not any(x in OTHER for x in w)
 
 
 def outside(c, low, high):

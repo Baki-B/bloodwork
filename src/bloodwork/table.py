@@ -477,11 +477,55 @@ def _too_wide(gap, steps):
     return float((1 + gap / total) ** -len(steps)) if total > 0 else 0.0
 
 
+# How many times one unit is larger than another: glucose, cholesterol and creatinine in mg/dl and mmol/l, inches and mm, ounces and
+# grams, feet and cm, pounds and grams, hours and minutes, metres and cm, kilograms and grams, a sum in thousands or in millions
+FACTORS = np.array([18.016, 38.67, 88.42, 10, 12, 24, 25.4, 28.35, 30.48, 453.6, 60, 100, 1000, 3600, 1e6])
+
+
+def _scale(s, c):
+    """Do some of the values look like the others in another unit? A gap parts the two groups, and beyond it the same distribution
+    comes again. Returns [name, how many, factor, are they the smaller ones, a value in the gap, rows] or None."""
+    ok = np.isfinite(c.values) & ~c.disguised & (c.values != 0)
+    at = np.flatnonzero(ok)[np.argsort(c.values[ok])]
+    if len(at) < 20 or c.values[at[0]] < 0:
+        return None
+    x, k = np.log(c.values[at]), c.counts[at]
+    n, below, gap = k.sum(), np.cumsum(k)[:-1], np.diff(x)
+    each = np.arange(1, len(x))
+    fair = (np.minimum(below, n - below) >= max(8, 0.01 * n)) & (np.minimum(each, len(x) - each) >= 4)
+    if n < 50 or not fair.any():
+        return None
+    i = int(np.where(fair, gap, -1).argmax()) + 1
+    (a, ka), (b, kb) = (x[:i], k[:i]), (x[i:], k[i:])
+    middle = lambda v, w: np.interp(0.5 * w.sum(), np.cumsum(w) - w / 2, v)
+    move = middle(b, kb) - middle(a, ka)
+    f = FACTORS[np.abs(np.log(FACTORS) - move).argmin()]
+    if abs(np.log(f) - move) > 0.1 or gap[i - 1] < 0.2 * np.log(f):
+        return None
+    points, up = np.sort(np.r_[a + np.log(f), b]), lambda v, w: np.interp(points, v, np.cumsum(w) / w.sum(), left=0)
+    apart, few = np.abs(up(a + np.log(f), ka) - up(b, kb)).max(), 1 / ka.sum() + 1 / kb.sum()
+    if apart > min(0.35, max(0.1, 1.4 * np.sqrt(few))):
+        return None
+    small = ka.sum() < kb.sum()
+    mark, there = np.zeros(c.distinct, bool), np.append(ok, False)[c.codes]
+    mark[at[:i] if small else at[i:]] = True
+    rows = np.append(mark, False)[c.codes]
+    for o in s.columns:  # another column tells the two groups apart, such as one with the unit in it: then it is no secret
+        if o is not c and 2 <= o.distinct <= 60:
+            in_, all_ = (np.bincount(o.codes[w] + 1, minlength=o.distinct + 1) for w in (rows, there))
+            if np.minimum(in_, all_ - in_).sum() <= 0.15 * rows.sum():
+                return None
+    return [c.name, int(rows.sum()), float(f), bool(small), float(np.exp((x[i - 1] + x[i]) / 2)), c.rows_with(mark), int(n)]
+
+
 def stray_values(s):
     """A price of 5400 where the next one is 510. Judged by the gap, so that columns with a long tail are left alone."""
-    found = []
+    found, scales = [], []
     for c in s.columns:
         if not c.is_number or c.is_label or c.distinct < 12 or c.is_whole and LABEL.search(c.name):  # a number that is a name
+            continue
+        if scale := _scale(s, c):
+            scales.append(scale)
             continue
         ok = np.isfinite(c.values) & ~c.disguised
         order = np.argsort(c.values[ok])
@@ -508,7 +552,7 @@ def stray_values(s):
                     ]
                 )
     found.sort(key=lambda f: -abs(f[2] - f[3]) / (abs(f[3]) or 1))
-    return sum(f[1] for f in found), {"columns": found}
+    return sum(f[1] for f in found + scales), {"columns": found, "scales": scales}
 
 
 def capped_values(s):

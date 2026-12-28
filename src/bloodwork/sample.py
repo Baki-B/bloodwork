@@ -183,6 +183,7 @@ class Column:
         self.written = None  # how numbers were written when not as plain numbers: ("$", "", ".")
         self.strangers = []  # text sitting in a column of numbers
         self.units = []  # [example, how many] for every unit, when a column of numbers mixes them
+        self.foreign = []  # units of a few cells only: 12 lbs in a column of kilograms
         self.is_number = numeric and self.filled > 0
         if not numeric and self.filled:
             self._read_texts()
@@ -241,9 +242,12 @@ class Column:
         (before, after), k = max(signs.items(), key=lambda x: x[1])
         if any(re.search(r"['\s\u00a0\u202f]", p[2]) and not GROUPED.fullmatch(p[2]) for p in parts.values()):
             return
-        if k < 0.9 * self.counts[real].sum():
+        # 12 lbs among kilograms, or € among $: another unit, not another way of writing. A missing unit says nothing
+        other = {u for u in signs if u[1] in UNITS and after in UNITS and u[1] != after or u[0] and before and u[0] != before}
+        if k < 0.9 * self.counts[real].sum() or sum(signs[u] for u in other) >= max(3, 0.01 * self.filled):
             self._find_units(parts)
-            return
+            if self.units or k < 0.9 * self.counts[real].sum():
+                return
         if after and after not in UNITS | SIZES | {"+"} and not re.fullmatch(r"[^\W\d_]{3,}\.?( [^\W\d_]+\.?)*", after):
             return
         digits = {i: re.sub(r"['\s\u00a0\u202f]", "", p[2]) for i, p in parts.items()}
@@ -257,17 +261,21 @@ class Column:
             decimal = "." if groups(comma, ",") else ","
         else:
             decimal = "," if dot and any(d.count(".") > 1 for d in dot) and groups(dot, ".") else "."
-        other = "." if decimal == "," else ","
+        groups_by = "." if decimal == "," else ","
         values = self.values.copy()
         for i, d in digits.items():
+            if (parts[i][1] or "", ONE.sub("", (parts[i][3] or "").strip().casefold())) in other:
+                values[i] = np.nan  # nobody may take 12 lbs for 12 kg
+                continue
             try:
-                v = float(d.replace(other, "").replace(decimal, "."))
+                v = float(d.replace(groups_by, "").replace(decimal, "."))
             except ValueError:
                 return  # 3.0.1 is a version, not a number
             values[i] = -v if parts[i][0].startswith(("(", "-")) or parts[i][0].endswith("-") else v
         if not (before or after or comma or decimal == "," or any(re.search(r"[\s'\u00a0]", p[2].strip()) for p in parts.values())):
             return
         self.values, self.is_number, self.written = values, True, (before, after, decimal)
+        self.foreign = sorted({x for u in other for x in u if x and x not in (before, after)})
         odd = [i for i in real if not np.isfinite(values[i])]
         self.strangers = [str(self.texts[i]) for i in sorted(odd, key=lambda i: -self.counts[i])]
 

@@ -1270,6 +1270,36 @@ def test_layout_of_nothing():
     assert layout("x", "t.csv") == {} and layout("\n\n", "t.csv") == {}
 
 
+@pytest.mark.parametrize("part, factor", [(0.05, 1 / 18.016), (0.3, 1 / 100), (0.1, 1000)])
+def test_two_units_in_one_column_of_numbers(part, factor):
+    d, r = clean(), np.random.default_rng(3)
+    d["glucose"] = r.normal(110, 20, N).round(1)
+    other = r.random(N) < part
+    d.loc[other, "glucose"] = (d["glucose"] * factor).round(3)
+    report = check(d, "left")
+    found = report["stray_values"].details["scales"][0]
+    assert found[:2] == ["glucose", other.sum()] and found[2] == pytest.approx(max(factor, 1 / factor), rel=0.01)
+    assert "values in glucose look like the others" in tell(report["stray_values"], "en")
+    space = {"df": d.copy()}
+    exec(code(report["stray_values"], report.sample), space)
+    assert space["df"]["glucose"].between(30, 200).all()
+    d["unit"] = np.where(other, "mmol/l", "mg/dl")  # now the table says it itself
+    assert not check(d, "left")["stray_values"].details["scales"]
+
+
+def test_a_few_pounds_among_kilograms():
+    d = clean()
+    d["weight"] = d["age"].map("{} kg".format)
+    few, some = d.copy(), d.copy()
+    few.loc[7, "weight"], some.loc[:60, "weight"] = "99.5 lbs", d["age"][:61].map("{} lbs".format)
+    report = check(few)
+    assert "weight has “99.5 lbs” between the numbers" in report.text()
+    space = {"df": few, "pd": pd}
+    exec(code(report["mixed_columns"], report.sample), space)
+    assert np.isnan(space["df"]["weight"][7]) and space["df"]["weight"].notna().sum() == N - 1  # and not 99.5 kg
+    assert "weight mixes units" in check(some).text()
+
+
 def test_a_finding_can_be_accepted(tmp_path, capsys):
     d = clean()
     copies(d)

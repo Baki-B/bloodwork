@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from inspect import getsource
 
@@ -165,16 +166,17 @@ def code(r, sample, target=None, gone=None, converted=False):
                 plain.append(f[0])
             elif f[1] == "written":
                 c = column[f[0]]
-                styles.setdefault(
-                    (tuple(f[3]), any(str(x).lstrip().startswith("(") for x in c.texts[:2000]), bool(c.strangers)), []
-                ).append(f[0])
+                brackets = any(str(x).lstrip().startswith("(") for x in c.texts[:2000])
+                styles.setdefault((tuple(f[3]), brackets, bool(c.strangers), tuple(c.foreign)), []).append(f[0])
         if plain:
             out.append(_each(plain, "COLUMN = pd.to_numeric(COLUMN, errors='coerce')"))
-        for ((before, after, decimal), brackets, odd), names in styles.items():
+        for ((before, after, decimal), brackets, odd, foreign), names in styles.items():
             # "1 hr 34 min" among minutes holds two numbers and would become 134
-            x = ("COLUMN.where(COLUMN.str.fullmatch(r'\\D*\\d[\\d.,\\s]*\\D*'))" if odd else "COLUMN") + (
-                ".str.replace(r'^\\s*\\((.*)\\)', r'-\\1', regex=True)" if brackets else ""
-            )
+            x = "COLUMN.where(COLUMN.str.fullmatch(r'\\D*\\d[\\d.,\\s]*\\D*'))" if odd else "COLUMN"
+            if foreign:  # and 12 lbs among kilograms would become 12
+                other = r"(?i)(?:^|\d)\s*(?:" + "|".join(re.escape(u) for u in foreign) + r")s?\.?(?:\s|\d|$)"
+                x += f".mask(COLUMN.str.contains({other!r}, na=False))"
+            x += ".str.replace(r'^\\s*\\((.*)\\)', r'-\\1', regex=True)" if brackets else ""
             for unit in (before, after):
                 x += f".str.replace({unit!r}, '', case=False, regex=False)" if "." in unit or "," in unit else ""
             x += f".str.replace(r'[^\\d{decimal}\\-]', '', regex=True)" + (".str.replace(',', '.')" if decimal == "," else "")
@@ -212,8 +214,12 @@ def code(r, sample, target=None, gone=None, converted=False):
     if t == "untidy_names":
         return "df.columns = [' '.join(c.split()) for c in df.columns]"
     if t == "stray_values":
+        out = [
+            f"df.loc[df[{c!r}] {'<' if low else '>'} {float(f'{edge:.3g}'):g}, {c!r}] {'*' if low else '/'}= {factor:g}"
+            for c, _, factor, low, edge, _, _ in d["scales"]
+        ]
         rows = sorted({i for f in d["columns"][:4] for i in f[4][:4]})
-        return look(rows, [f[0] for f in d["columns"][:4]])
+        return "\n".join(out + ([look(rows, [f[0] for f in d["columns"][:4]])] if rows else []))
     if t == "capped_values":
         side = {
             c: f"df[{c!r}]" if converted or _as_numbers(column[c]) else f"pd.to_numeric(df[{c!r}], errors='coerce')"

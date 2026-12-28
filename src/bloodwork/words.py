@@ -320,6 +320,9 @@ SAY = {
         "late_name_many": "{list}: these sound like something that is only known afterwards.",
         "stray_high": "{c} goes up to {v}, the next value is {m}",
         "stray_low": "{c} goes down to {v}, the next value is {m}",
+        "scale_low": "{k} of {n} values in {c} look like the others divided by {f}. Are there two units in it?",
+        "scale_high": "{k} of {n} values in {c} look like the others multiplied by {f}. Are there two units in it?",
+        "scale_why": "An average over two units means nothing, and a model takes the gap for a real difference.",
         "stray_rows": "({k} rows)",
         "cap_top": "{c}: {k} rows have exactly {v}, the highest value",
         "cap_bottom": "{c}: {k} rows have exactly {v}, the lowest value",
@@ -425,6 +428,9 @@ SAY = {
         "late_name_many": "{list}: adları, ancak cevaptan sonra bilinen şeylere benziyor.",
         "stray_high": "{c} en çok {v}, bir önceki değer {m}",
         "stray_low": "{c} en az {v}, bir sonraki değer {m}",
+        "scale_low": "{c} sütunundaki {n} değerin {k} tanesi, ötekilerin {f} ile bölünmüş hâline benziyor. Tek sütunda iki birim mi var?",
+        "scale_high": "{c} sütunundaki {n} değerin {k} tanesi, ötekilerin {f} ile çarpılmış hâline benziyor. Tek sütunda iki birim mi var?",
+        "scale_why": "İki birimin ortalaması hiçbir şey anlatmaz, model de farkı hastalıktan ya da indirimden sanır.",
         "stray_rows": "({k} satır)",
         "cap_top": "{c}: {k} satırda tam {v}, yani en yüksek değer",
         "cap_bottom": "{c}: {k} satırda tam {v}, yani en düşük değer",
@@ -770,14 +776,15 @@ def _tell(r, lang, target):
             say[("late_notes" if d["found"] else "late_name") + ("_many" if len(which) > 1 else "")].format(list=", ".join(which)) + exam()
         )
     if t == "stray_values":
-        return (
-            some(
-                say["stray_high" if f[2] > f[3] else "stray_low"].format(c=f[0], v=v(f[2]), m=v(f[3]))
-                + (" " + say["stray_rows"].format(k=n(f[1])) if f[1] > 1 else "")
-                for f in d["columns"]
-            )
-            + "."
-        )
+        out = [
+            say["stray_high" if f[2] > f[3] else "stray_low"].format(c=f[0], v=v(f[2]), m=v(f[3]))
+            + (" " + say["stray_rows"].format(k=n(f[1])) if f[1] > 1 else "")
+            for f in d["columns"]
+        ]
+        scales = [
+            say["scale_low" if f[3] else "scale_high"].format(c=f[0], k=n(f[1]), n=n(f[6]), f=v(float(f"{f[2]:.3g}"))) for f in d["scales"]
+        ]
+        return " ".join([*scales, *([some(out) + "."] if out else [])])
     if t == "capped_values":
         return some(say["cap_" + end].format(c=c, v=v(x), k=n(k)) for c, x, k, end in d["columns"]) + "."
     if t == "personal_data":
@@ -858,6 +865,8 @@ def why(r, lang):
         return SAY[lang]["late_why"]
     if r.test == "impossible_values" and any(f[1] in ("count", "money") for f in r.details["columns"]):
         return f"{WHY[lang][r.test]} {SAY[lang]['refund']}"
+    if r.test == "stray_values" and r.details["scales"]:
+        return SAY[lang]["scale_why"] + (f" {WHY[lang][r.test]}" if r.details["columns"] else "")
     return WHY[lang][r.test]
 
 
