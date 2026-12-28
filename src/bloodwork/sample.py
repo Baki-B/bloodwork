@@ -39,6 +39,8 @@ DISGUISED = {
     "-",
     "--",
     "---",
+    "–",
+    "—",
     ".",
     "..",
     "...",
@@ -130,6 +132,7 @@ LABEL = re.compile(
     r"(^|[_\s.\-])(id|ids|key|uuid|guid|code|kod|no|nr|num|number|index|idx|serial|rownames|row_?names?)$|[a-z]I[dD]$|^(unnamed: ?\d+|id|index)",
     re.I,
 )
+CODED = re.compile(r"(?=.*\d)[^\W_]{0,6}[-_./ ]?[\w.\-/]{1,12}")  # A12, 16b, v1, 2.x, 1.2.3
 EXACT = 2.0**53  # above this, two different whole numbers can be the same float
 
 
@@ -189,12 +192,18 @@ class Column:
     def _read_texts(self):
         for i in np.flatnonzero(~np.isfinite(self.values)):
             t = self.texts[i].strip()
-            self.disguised[i] = not t or t in BLANK or t.casefold() in DISGUISED
+            self.disguised[i] = not t or t in BLANK or t.casefold() in DISGUISED or t.casefold().strip("()[]") in DISGUISED
+        if self.distinct > 0.5 * self.filled:  # among a thousand titles, one may well be called "Missing"
+            for i in np.flatnonzero(self.disguised & (self.counts == 1)):
+                self.disguised[i] = self.texts[i].strip().casefold() not in ("missing", "blank", "empty")
         real = self.filled - self.counts[self.disguised].sum()
         plain = np.isfinite(self.values)
         self.is_number = bool(real > 0 and self.counts[plain].sum() >= 0.8 * real)
+        odd = np.flatnonzero(~plain & ~self.disguised & ~np.isinf(self.values))
+        if self.is_number and len(odd) and (LABEL.search(self.name) or re.search(r"version|release|sku", self.name, re.I)):
+            # A12 among the numbers of a column "code" is a code like the others, and no number at all
+            self.is_number = sum(bool(CODED.fullmatch(self.texts[i])) for i in odd) < 0.5 * len(odd)
         if self.is_number:
-            odd = np.flatnonzero(~plain & ~self.disguised & ~np.isinf(self.values))
             self.strangers = [str(self.texts[i]) for i in odd[np.argsort(-self.counts[odd])]]
         elif real and not self.dates:
             self._read_written_numbers()

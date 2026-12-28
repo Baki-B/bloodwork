@@ -129,9 +129,12 @@ def code(r, sample, target=None, gone=None, converted=False):
         return "\n".join(([_each(plain, "COLUMN = COLUMN.mask(COLUMN == 0)")] if plain else []) + texts)
     if t == "impossible_values":
         out = []
-        for name, kind, low, high, *_, many in d["columns"]:
+        for name, kind, low, high, _, _, at, many in d["columns"]:
             c, x = column[name], f"df[{name!r}]"
             if many:
+                continue
+            if kind in ("count", "money"):  # -1 pieces may have been sent back
+                out.append(look(at[:8], [name]))
                 continue
             if kind == "future":
                 out.append(
@@ -294,7 +297,8 @@ def script(report, ui, tell):
     for t in ORDER:
         lines = code(found[t], s, target, gone, converted=True) if t in found and t not in asked else ""
         if lines:
-            out += [*note(tell(found[t])), *lines.split("\n"), ""]
+            looks = ("df.loc[", "df.iloc[", "df[[")
+            out += [*note(tell(found[t])), *(f"print({x})" if x.startswith(looks) else x for x in lines.split("\n")), ""]
     out += [f"df.to_csv({stem(s.name) + '.clean.csv'!r}, index=False)", ""]
     for tests, title in ((LOOK, ui["look"]), (TRAIN, ui["training"])):
         blocks = [
@@ -304,7 +308,9 @@ def script(report, ui, tell):
         ]
         if blocks:
             out += [f"# {title}"] + [
-                f"#   {x}" for r, lines in blocks for x in [*map(visible, _wrap(tell(r))), *("    " + y for y in lines.split("\n")), ""]
+                f"#   {x}".rstrip()
+                for r, lines in blocks
+                for x in [*map(visible, _wrap(tell(r))), *("    " + y for y in lines.split("\n")), ""]
             ]
     return "\n".join(out).rstrip("# \n") + "\n"
 

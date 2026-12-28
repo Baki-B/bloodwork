@@ -483,7 +483,7 @@ WHY = {
         "spelling_variants": "To a computer these are different categories.",
         "broken_letters": "The text was read with the wrong alphabet once and saved like that. Names no longer match anything.",
         "untidy_names": 'df["name"] fails with KeyError, and on the screen the name looks right.',
-        "impossible_values": "No such value exists. It is a typing error or a code for something else, and it goes into every average.",
+        "impossible_values": "It is a typing error, or a code for something else, such as a return or a refund. As it stands, it goes into every average.",
         "broken_rules": "Nobody wrote this rule down, the table keeps it by itself in nearly every row. The few exceptions are typing errors, shifted cells or real special cases. Any of the columns may be the wrong one.",
         "stray_values": "Often a typing error, sometimes the most interesting row in the table. Look before you delete.",
         "capped_values": "Whatever lay beyond the limit was written down as the limit. A model learns that nothing ever goes further.",
@@ -522,7 +522,7 @@ WHY = {
         "spelling_variants": "Bilgisayar için bunlar ayrı kategoriler.",
         "broken_letters": "Metin bir kez yanlış alfabeyle okunup öyle kaydedilmiş. Bu adlar artık hiçbir şeyle eşleşmez.",
         "untidy_names": 'df["ad"] KeyError verir, oysa ekranda ad doğru görünür.',
-        "impossible_values": "Böyle bir değer olamaz. Ya yazım hatası ya da başka bir şeyin kodudur ve bütün ortalamalara karışır.",
+        "impossible_values": "Ya yazım hatası ya da başka bir şeyin kodudur, örneğin iade ya da geri ödeme. Böyle kalırsa bütün ortalamalara karışır.",
         "broken_rules": "Bu kuralı kimse yazmadı, tablo neredeyse her satırda kendiliğinden uyuyor. Uymayan birkaç satır ya yazım hatası ya kaymış hücre ya da gerçek bir istisna. Yanlış olan, bu sütunların herhangi biri olabilir.",
         "stray_values": "Çoğu zaman yazım hatasıdır, bazen de tablonun en ilginç satırı. Silmeden önce bak.",
         "capped_values": "Sınırın ötesindeki her şey sınırın kendisi olarak yazılmış. Model hiçbir şeyin daha ileri gitmediğini öğrenir.",
@@ -669,6 +669,10 @@ def _capital(text):
 
 def tell(r, lang, target=None):
     """What was found, in plain sentences."""
+    return _tell(r, lang, target).replace("….", "…")
+
+
+def _tell(r, lang, target):
     d, say, t = r.details, SAY[lang], r.test
     n, p, v, q = (lambda x: number(x, lang)), (lambda x: pct(x, lang)), (lambda x: value(x, lang)), quote
     some = lambda xs: _some(list(xs), lang)
@@ -676,7 +680,7 @@ def tell(r, lang, target=None):
     many = "_many" if len(d.get("found") or d.get("asked") or ()) > 1 else ""
     exam = lambda: " " + say["with" + many].format(a=whole(d["with"]), b=whole(d["without"])) if "with" in d else ""
     if t == "emptiest_column":
-        return some(say["blank"].format(c=c, p=p(x)) for c, x in d["columns"]) + "."
+        return some(say["blank"].format(c=c, p=p(x)) for c, x in d["columns"] if x > r.limit) + "."
     if t == "disguised_blanks":
         return say[t].format(list=some(say["times"].format(c=f[0], v=q(f[1]), k=n(f[2])) for f in d["columns"])) + (
             " " + say["polluted"] if r.level == 2 else ""

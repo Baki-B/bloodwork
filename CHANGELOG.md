@@ -17,6 +17,20 @@ Safety
 - A file name with a line break in it could put code into the repair script. It cannot any more.
 - Characters that a terminal obeys, such as "clear the screen", are spelled out.
 
+- Files that are not UTF-8 are recognised by their letters: Russian, Greek, Hebrew, Arabic, Thai, Chinese, Japanese, Korean and Central European ones, not only Western and Turkish.
+
+Fewer false alarms
+
+- Two columns of numbers are only called twins when one rises with the other. The latitude and longitude of ten towns are not.
+- No question about zeros where the next values follow closely, such as years of school.
+- Codes with letters in a column called `code` or `version` are no numbers with text between them. `y` next to `x` is a place, not the answer.
+
+New
+
+- `M` and `F` next to `Male` and `Female`, `Y` and `N` next to `Yes` and `No`.
+- Dashes of every length and marks in brackets, such as `(-)`, count as blanks.
+- A negative price or number of pieces may be a refund or a return: the code shows these rows and no longer removes the values.
+
 Repairs
 
 - The same column name twice, tables with row names of their own, and cells that hold lists get code that works.

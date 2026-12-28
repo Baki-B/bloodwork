@@ -124,7 +124,7 @@ def _begin(rows):
         return 0
     w = Counter(map(len, rows)).most_common(1)[0][0]
     at = next((i for i, r in enumerate(rows) if not r[0].startswith("#")), 0)
-    if at and len(rows[at - 1]) == w and w > 1 and not _above_numbers(rows[at], rows[at + 1 :]):
+    if at and len(rows[at - 1]) == w and not _above_numbers(rows[at], rows[at + 1 :]):
         return at - 1  # "#id,name": the last comment is the line with the names
     first = at
     while at < min(len(rows) - 2, first + 20) and sum(map(bool, rows[at])) <= max(1, w / 3 if len(rows[at]) == w else w / 2):
@@ -326,7 +326,10 @@ def _read_json(path, opener, lines):
         data = [json.loads(x) for x in text.splitlines() if x.strip()]
     if not isinstance(data, (list, dict)) or isinstance(data, dict) and not all(isinstance(v, (list, dict)) for v in data.values()):
         raise ValueError(f"{path.name} does not hold a table, such as a list of records")
-    return Sample(pd.DataFrame(data), path.name, path=path, reader="read_json", told={"lines": True} if lines else None)
+    frame, told = pd.DataFrame(data), {"lines": True} if lines else {}
+    if all(re.match(r"\s*[-+.]?\d", str(c)) for c in frame.columns):  # pandas would make numbers of the names 2019, 2020 and 2021
+        told["convert_axes"] = False
+    return Sample(frame, path.name, path=path, reader="read_json", told=told)
 
 
 def _sheet(book):

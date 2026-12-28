@@ -891,6 +891,14 @@ def test_json_with_one_record_per_line(tmp_path, monkeypatch):
         check("t.json")
 
 
+def test_json_with_years_only(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("t.json").write_text(json.dumps([{"2020": i, "2021": -i} for i in range(40)]))
+    space = {"pd": pd}
+    exec(reading(check("t.json").sample), space)
+    assert list(space["df"].columns) == ["2020", "2021"]
+
+
 def test_years_as_column_names(tmp_path, monkeypatch):
     pytest.importorskip("openpyxl")
     monkeypatch.chdir(tmp_path)
@@ -1109,6 +1117,7 @@ LAYOUTS = {
     "written by R with spaces": ('"a" "b"\n"1" 10 "x y"\n"2" 11 "y"\n"3" 12 "z"\n', ["Unnamed: 0", "a", "b"], 3),
     "comments": ("# made by a sensor, in Celsius\n# 2024\nt,v\n1,2\n2,3\n3,4\n", ["t", "v"], 3),
     "names in a comment": ("# from a genome browser\n#id,name,score\n1,x,3\n2,y,4\n3,z,5\n", ["#id", "name", "score"], 3),
+    "one name with a comment sign": ("#tag\nred\nblue\nred\n", ["#tag"], 3),
     "title": ("Sales report 2024,,\n,,\nname,qty,price\nA,1,2\nB,2,3\nC,3,4\n", ["name", "qty", "price"], 3),
     "World Bank": (
         '"Data Source","World Development Indicators",\n\n"Last Updated","2024-06-28",\n\n'
@@ -1309,3 +1318,55 @@ def test_one_is_not_many(tmp_path):
     d.loc[3, "left"] = np.nan
     text = report_of(d, tmp_path).text()
     assert "1 row has no answer." in text and "1 rows" not in text
+
+
+# ---------- what reading many reports brought up ----------
+
+
+def column_of(*pairs, n=200):
+    """A column in which every word stands as often as said, in no order."""
+    out = [w for w, k in pairs for _ in range(k)]
+    return list(np.random.default_rng(3).permutation(np.array((out * n)[:n], dtype=object)))
+
+
+def test_initials_are_spellings():
+    d = pd.DataFrame(
+        {"sex": column_of(("Male", 9), ("Female", 9), ("M", 1), ("F", 1)), "size": column_of(("S", 1), ("M", 1), ("Large", 2))}
+    )
+    d["row"] = np.arange(200) % 17
+    found = check(d)["spelling_variants"].details["columns"]
+    assert [f[0] for f in found] == ["sex"] and sorted(x[:2] for x in found[0][1]) == [["F", "Female"], ["M", "Male"]]
+
+
+def test_x_and_y_are_a_place():
+    r = np.random.default_rng(1)
+    d = pd.DataFrame({"x": r.normal(size=99), "y": r.normal(size=99), "tree": column_of(("oak", 1), ("elm", 2), n=99)})
+    assert check(d).target is None and check(d.drop(columns="x")).target == "y"
+
+
+def test_codes_with_letters_are_no_numbers():
+    r = np.random.default_rng(1)
+    some = [str(x) if i % 12 else f"A{x}" for i, x in enumerate(r.integers(100, 999, 200))]
+    d = pd.DataFrame(
+        {"product_code": some, "weight": [str(x) if i % 12 else f"about {x}" for i, x in enumerate(r.integers(100, 999, 200))]}
+    )
+    assert [f[0] for f in check(d)["mixed_columns"].details["columns"]] == ["weight"]
+
+
+def test_twins_mean_the_same():
+    """Ten towns: latitude and longitude split the rows alike, and still say two different things."""
+    r = np.random.default_rng(1)
+    town = r.integers(0, 10, 400)
+    d = pd.DataFrame({"town": [f"town {x}" for x in town], "lat": r.uniform(-60, 60, 10)[town], "lon": r.uniform(-90, 90, 10)[town]})
+    d["town_id"] = r.permutation(10)[town] * 7 + 3
+    d["people"], d["n"] = r.integers(20_000, 900_000, 10)[town], r.normal(size=400)
+    assert check(d)["twin_columns"].details["groups"] == [["town", "town_id"]]
+
+
+def test_a_return_is_looked_at_first():
+    r = np.random.default_rng(1)
+    d = pd.DataFrame({"quantity": r.integers(1, 6, 300), "age": r.integers(20, 60, 300), "z": r.normal(size=300)})
+    d.loc[7, ["quantity", "age"]] = [-1, 640]
+    report = check(d)
+    assert "df.loc[[7], ['quantity']]" in report.text() and "df['age'].mask(" in report.text()
+    assert "print(df.loc[[7], ['quantity']])" in report.script()

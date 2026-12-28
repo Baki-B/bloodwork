@@ -32,7 +32,8 @@ TARGET_NAMES = ["target", "label", "labels", "class", "y", "outcome", "survived"
 
 def guess_target(s: Sample):
     """Only a column that is called what an answer is called, and only when there is one such column."""
-    found = [c.name for c in s.columns if c.name.strip().casefold() in TARGET_NAMES]
+    names = {c.name.strip().casefold(): c.name for c in s.columns}
+    found = [n for low, n in names.items() if low in TARGET_NAMES and not (low == "y" and "x" in names)]  # x and y are a place on a map
     return found[0] if len(found) == 1 else None
 
 

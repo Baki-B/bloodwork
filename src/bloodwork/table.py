@@ -11,7 +11,7 @@ import pandas as pd
 from .meaning import impossible_values
 from .personal import EMAIL, kind_of
 from .rules import broken_rules
-from .sample import EXACT, Column, Sample
+from .sample import EXACT, LABEL, Column, Sample
 
 SEPARATORS = re.compile(r"(?<=\w)[\s_\-.]+(?=\w)")  # between two words only: "B-" is not "B"
 MOST = 20_000  # rows that are enough to compare columns with each other
@@ -59,7 +59,8 @@ def zero_blanks(s):
         median = up[np.searchsorted(np.cumsum(many), many.sum() / 2)]
         lower = up[up <= median]
         step = np.diff(lower).max() if len(lower) > 1 else median
-        if up[0] > max(0.1 * median, step) and 2 <= zeros < 0.6 * c.filled:
+        usual = np.median(np.diff(up[:11]))  # years of school go 0, 2, 3, 4, 5: no gap worth a question
+        if up[0] > max(0.1 * median, step) and up[0] >= 4 * usual and 2 <= zeros < 0.6 * c.filled:
             found.append([c.name, zeros, float(up[0])])
     found.sort(key=lambda f: -f[1])
     return share(sum(f[1] for f in found), s.n * len(s.columns)), {"columns": found}
@@ -157,6 +158,22 @@ def constant_columns(s):
     return len(found), {"columns": found}
 
 
+def _same_kind(a, b):
+    """The groups are the same, but is the meaning? A ward and its code: yes. The latitude and the longitude of ten towns: no."""
+    if not a.is_number and not b.is_number:
+        return True
+    if a.is_number and b.is_number:  # the one has to rise with the other, or fall
+        if LABEL.search(a.name) and LABEL.search(b.name):
+            return True
+        x, y = a.numbers(), b.numbers()
+        there = np.isfinite(x) & np.isfinite(y)
+        x, y = (pd.Series(v[there]).rank().to_numpy() for v in (x, y))
+        return bool(len(x) > 2 and x.std() > 0 and y.std() > 0 and abs(np.corrcoef(x, y)[0, 1]) >= 0.95)
+    number, word = (a, b) if a.is_number else (b, a)
+    high = np.abs(number.values[np.isfinite(number.values)]).max(initial=0)
+    return bool(number.distinct <= 2 or number.is_whole and (LABEL.search(number.name) or high < 1000 and not word.dates))
+
+
 def twin_columns(s):
     """Columns that say the same thing: equal, renamed, in other units, rounded, or equal in nearly every row."""
     cols = [c for c in s.columns if c.distinct > 1]
@@ -186,7 +203,9 @@ def twin_columns(s):
             groups.setdefault(("text", c.keys().tobytes()), []).append(c.name)
     for g in groups.values():
         for b in g[1:]:
-            join(g[0], b, True)
+            a = next((a for a in g[: g.index(b)] if _same_kind(s.by_name[a], s.by_name[b])), None)
+            if a:
+                join(a, b, True)
 
     numbers = [c for c in cols if c.is_number and c.distinct > 10 and not c.is_label][:400]
     if len(numbers) > 1:
@@ -215,7 +234,7 @@ def twin_columns(s):
             if all(
                 (table.max(k).sum() - table.sum(k).max()) >= 0.95 * (n - table.sum(k).max()) and n - table.sum(k).max() >= 20
                 for k in (0, 1)
-            ):
+            ) and _same_kind(a, b):
                 join(a.name, b.name, False)
     found = {}
     for c in cols:
@@ -250,6 +269,7 @@ def spelling_variants(s):
         typos = _typos({k: (sum(n for n, _ in g), g[0][1]) for k, g in groups.items()})
         slips = {t: typos[k] for k, g in groups.items() if k in typos for _, t in g}
         change |= slips
+        change |= {t: groups[long][0][1] for k, long in _initials(groups).items() for _, t in groups[k]}
         if change:
             counts = dict(zip(c.texts, c.counts))
             order = sorted(change, key=lambda t: -counts[t])
@@ -263,6 +283,15 @@ def spelling_variants(s):
             )
     found.sort(key=lambda f: -f[2])
     return len(found), {"columns": found}
+
+
+def _initials(words):
+    """M and F next to Male and Female, Y and N next to Yes and No. Every single letter has to stand for exactly one longer word."""
+    letters, longer = [w for w in words if len(w) == 1 and w.isalpha()], [w for w in words if len(w) > 1]
+    if len(letters) < 2 or len(words) > 20 or max(map(len, longer), default=0) < 3:
+        return {}
+    means = {a: [w for w in longer if w[0] == a] for a in letters}
+    return {a: w[0] for a, w in means.items()} if all(len(w) == 1 for w in means.values()) else {}
 
 
 def _typos(groups):
