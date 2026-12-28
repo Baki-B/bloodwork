@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from .dates import Dates, looks_like_dates
+from .names import is_naming
 
 # What pandas turns into NaN by itself. Anything else that means "no value" is a disguised blank.
 BLANK = {
@@ -128,10 +129,6 @@ UNITS = set(
 MONEY = set("usd eur gbp try tl dollar euro lira".split())
 SIZES = {"k", "m", "mn", "mio", "b", "bn", "million", "billion"}  # €1.2M next to €900K
 GROUPED = re.compile(r"-?\d{1,3}(['\s\u00a0\u202f]\d{3})+([.,]\d+)?")  # 1'200'000 and 1 200 000, but 5'4 is a height
-LABEL = re.compile(
-    r"(^|[_\s.\-])(id|ids|key|uuid|guid|code|kod|no|nr|num|number|index|idx|serial|rownames|row_?names?)$|[a-z]I[dD]$|^(unnamed: ?\d+|id|index)",
-    re.I,
-)
 CODED = re.compile(r"(?=.*\d)[^\W_]{0,6}[-_./ ]?[\w.\-/]{1,12}")  # A12, 16b, v1, 2.x, 1.2.3
 EXACT = 2.0**53  # above this, two different whole numbers can be the same float
 
@@ -197,15 +194,20 @@ class Column:
         for i in np.flatnonzero(~np.isfinite(self.values)):
             t = self.texts[i].strip()
             self.disguised[i] = not t or t in BLANK or t.casefold() in DISGUISED or t.casefold().strip("()[]") in DISGUISED
-        if self.distinct > 0.5 * self.filled:  # among a thousand titles, one may well be called "Missing", and Nan is a province
-            for i in np.flatnonzero(self.disguised & (self.counts == 1)):
+        if self.distinct > 0.3 * self.filled:  # among thousands of songs one may well be called "Empty" or "?", and Nan is a province
+            for i in np.flatnonzero(self.disguised & (self.counts <= max(1, 0.0005 * self.filled))):
                 t = self.texts[i].strip()
-                self.disguised[i] = t.casefold() not in ("missing", "blank", "empty") and t not in ("Nan", "None", "Null", "Nil")
+                self.disguised[i] = t.casefold() not in ("missing", "blank", "empty", "unk", "?") and t not in (
+                    "Nan",
+                    "None",
+                    "Null",
+                    "Nil",
+                )
         real = self.filled - self.counts[self.disguised].sum()
         plain = np.isfinite(self.values)
         self.is_number = bool(real > 0 and self.counts[plain].sum() >= 0.8 * real)
         odd = np.flatnonzero(~plain & ~self.disguised & ~np.isinf(self.values))
-        if self.is_number and len(odd) and (LABEL.search(self.name) or re.search(r"version|release|sku", self.name, re.I)):
+        if self.is_number and len(odd) and (is_naming(self.name) or re.search(r"version|release|sku", self.name, re.I)):
             # A12 among the numbers of a column "code" is a code like the others, and no number at all
             self.is_number = sum(bool(CODED.fullmatch(self.texts[i])) for i in odd) < 0.5 * len(odd)
         if self.is_number:
@@ -366,7 +368,7 @@ class Column:
         if self.distinct != self.n or self.n < 10 or not self.is_whole:
             return False
         steps = np.diff(self.values[self.codes])
-        return bool((steps == 1).all() or (LABEL.search(self.name) and (steps > 0).all()))
+        return bool((steps == 1).all() or (is_naming(self.name) and (steps > 0).all()))
 
     @cached_property
     def is_label(self):
@@ -376,10 +378,10 @@ class Column:
         if self.is_row_number:
             return True
         if self.is_number:
-            return bool(self.is_whole and LABEL.search(self.name))
+            return bool(self.is_whole and is_naming(self.name))
         some = self.texts[:200]
         coded = all(re.search(r"\d", t) and not re.search(r"\s", t.strip()) for t in some) and not self.dates
-        return bool(coded and (LABEL.search(self.name) or max(map(len, some)) - min(map(len, some)) <= 2))
+        return bool(coded and (is_naming(self.name) or max(map(len, some)) - min(map(len, some)) <= 2))
 
     @cached_property
     def is_prose(self):

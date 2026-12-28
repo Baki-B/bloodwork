@@ -11,8 +11,8 @@ import numpy as np
 from .files import stem
 from .letters import unbreak
 from .meaning import never_zero, outside
+from .names import is_naming
 from .personal import EMAIL
-from .sample import LABEL
 from .words import visible
 
 # The order in which the steps make sense: first what is a value at all, then how it is written, then rows, then columns
@@ -38,6 +38,9 @@ ORDER = [
 ]
 LOOK = ["disguised_blanks", "zero_blanks", "known_too_late", "stray_values", "broken_rules", "contradictions", "wrong_answers"]
 TRAIN = ["class_balance", "same_group", "time_order", "sorted_answers", "new_categories"]
+
+
+PLACES = ("namibia", "america")  # what NA stands for among codes of countries and continents
 
 
 def _plain(v):
@@ -74,12 +77,12 @@ def reading(sample, codes=(), name=None):
 
 def _codes(r):
     """Columns that have to be read as text."""
-    return [f[0] for f in r.details["columns"] if f[3] != "namibia"]
+    return [f[0] for f in r.details["columns"] if f[3] not in PLACES]
 
 
 def _namibia(r, sample):
     """When every blank of the column was an NA, the letters can come back."""
-    lands = [f[0] for f in r.details["columns"] if f[3] == "namibia" and sample.by_name[f[0]].na == sample.by_name[f[0]].missing]
+    lands = [f[0] for f in r.details["columns"] if f[3] in PLACES and sample.by_name[f[0]].na == sample.by_name[f[0]].missing]
     return [_each(lands, "COLUMN = COLUMN.fillna('NA')")] if lands else []
 
 
@@ -167,7 +170,7 @@ def code(r, sample, target=None, gone=None, converted=False):
         twins = []
         for g in d["groups"]:
             left = [x for x in g if x not in gone and x != target]
-            keep = [] if target in g else [x for x in left if not LABEL.search(x)][:1] or left[:1]  # the name of a drink, not its number
+            keep = [] if target in g else [x for x in left if not is_naming(x)][:1] or left[:1]  # the name of a drink, not its number
             twins += [x for x in left if x not in keep]
         return drop(twins)
     if t == "mixed_columns":

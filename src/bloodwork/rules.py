@@ -9,8 +9,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .names import words
-from .sample import LABEL
+from .names import is_naming, words
 
 MOST = 40  # columns that are compared with each other
 SOME = 600  # rows that are enough to suspect a sum or a product. All rows are asked before it counts
@@ -410,7 +409,7 @@ def _decides(s):
         return []
 
     def coded(c):
-        return c.is_number and LABEL.search(c.name) and c.counts[c.values == np.round(c.values)].sum() >= 0.9 * c.filled
+        return c.is_number and is_naming(c.name) and c.counts[c.values == np.round(c.values)].sum() >= 0.9 * c.filled
 
     cols = [c for c in s.columns if 2 <= c.distinct <= 0.7 * s.n and not c.is_label]
     left = [c for c in cols if not c.dates and (not c.is_number or coded(c))][:MOST]

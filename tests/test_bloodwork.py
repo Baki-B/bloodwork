@@ -1306,13 +1306,38 @@ def test_namibia_is_no_blank(tmp_path, monkeypatch):
     d = pd.DataFrame({"iso": codes * 4, "x": np.arange(4 * len(codes)) % 17})
     d.to_csv("t.csv", index=False)
     report = check("t.csv")
-    assert "among country codes it is Namibia" in report.text() and "a whole country disappears" in report.text()
+    assert "among country codes it is Namibia" in report.text() and "a piece of the world disappears" in report.text()
     space = {}
     exec(report.script(), space)
     assert space["df"]["iso"].tolist() == d["iso"].tolist()
     d["y"] = np.where(d["x"] > 8, "NA", "a")  # here NA stands for a blank everywhere, as R writes it
     d.to_csv("t.csv", index=False)
     assert not check("t.csv")["codes_as_numbers"].level
+
+
+def test_north_america_is_no_blank(tmp_path):
+    (tmp_path / "t.csv").write_text("land,where\n" + "".join(f"{i},{x}\n" for i, x in enumerate(["AF", "AS", "EU", "NA", "OC", "SA"] * 9)))
+    assert "it is North America" in " ".join(check(tmp_path / "t.csv").text().split())
+
+
+def test_songs_may_be_called_empty():
+    songs = [f"Song {i % 700}" for i in range(2000)] + ["Empty", "?", "unknown", "n/a"]
+    c = check(pd.DataFrame({"song": songs, "n": range(2004)})).sample.by_name["song"]
+    assert set(c.texts[c.disguised]) == {"unknown", "n/a"}
+
+
+def test_the_example_shows_where_the_letters_are_broken():
+    long = "A long story about a small town in the south, told by "
+    d = pd.DataFrame({"a": [long + "JosÃ©"] * 3 + [long + "Ann"] * 40, "b": [long + "Jos\ufffd"] * 3 + ["x"] * 40})
+    text = " ".join(check(d).text().split())
+    assert "told by JosÃ©” should be" in text and "told by José”" in text and "told by Jos\ufffd” has lost letters for good" in text
+
+
+def test_a_space_behind_a_name_changes_nothing():
+    d = clean()
+    copies(d)
+    d.insert(0, "UniqueID ", np.arange(N) * 3 % 1009 + 5)
+    assert check(d, "left")["duplicate_rows"].details["ignored"] == ["UniqueID "]
 
 
 def test_what_excel_makes_of_sizes_and_genes():

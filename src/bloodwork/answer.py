@@ -10,8 +10,8 @@ import pandas as pd
 
 from .forest import grid, points, votes
 from .meaning import known_too_late
-from .names import words
-from .sample import LABEL, Column, Sample
+from .names import is_naming, words
+from .sample import Column, Sample
 from .suspect import class_doubt, class_evidence, number_evidence, pointed, score
 from .table import share
 
@@ -504,7 +504,7 @@ def same_group(t):
 
 def _is_id(c):
     """A number that names somebody. Other numbers are measurements: rows of the same age are not the same person."""
-    return bool(LABEL.search(c.name) or WHO.search(c.name))
+    return bool(is_naming(c.name) or WHO.search(c.name))
 
 
 def contradictions(t):

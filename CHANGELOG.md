@@ -24,7 +24,8 @@ Safety
 Fewer false alarms
 
 - `CAFÉ’S`, `NESTLÉ®` and `l’éclat` are not broken, although their letters would also make a word in another alphabet. In 0.3.0 the repair could have spoiled them.
-- Numbers that are names, such as the number of a volcano, have no stray and no capped values.
+- Numbers that are names, such as the number of a volcano, have no stray and no capped values. And `paid`, `grid` or `covid` are no longer taken for names because they end in `id`.
+- A song may be called “Empty”, an album “?”, and a province Nan.
 - Two columns of numbers are only called twins when one rises with the other. The latitude and longitude of ten towns are not.
 - No question about zeros where the next values follow closely, such as years of school.
 - A file that is sorted by its answer is out of range, but no longer critical: one shuffle cures it. And nobody is told to shuffle a file that is in the order of time.
@@ -36,7 +37,7 @@ New
 - Two units in one column of numbers are noticed although nothing says so: “189 of 1,600 values in glucose look like the others divided by 18” are mmol/l among mg/dl.
 - The test model knows the hour, the weekday and the month of a date, so energy, traffic and sales get the points they deserve. It says so when there are sentences that it cannot read.
 - A grade that was cut from the points is an answer leak in small tables too.
-- Namibia: `NA` among two-letter country codes becomes a blank when pandas reads it. Excel: `25-Jun` among other texts was `6-25` once, and `2-Sep` the gene SEPT2.
+- `NA` among codes of countries is Namibia, among those of continents North America, and pandas reads it as a blank. Excel: `25-Jun` among other texts was `6-25` once, and `2-Sep` the gene SEPT2.
 - `--ignore duplicate_rows` accepts a finding that you have looked at, so that `--strict` can pass.
 - Months without a day (`2024-12`, `Dec 2024`, `Dec-24`, `12/2024`), days as `20241231` and years as `82` are time as well.
 - `M` and `F` next to `Male` and `Female`, `Y` and `N` next to `Yes` and `No`.
@@ -46,6 +47,8 @@ New
 
 Repairs
 
+- Copies are found although a column with a running number has a space behind its name.
+- The example for broken letters shows the place where they are broken.
 - `12 lbs` in a column of kilograms is reported and never turned into 12. Up to now this only happened from 10% on.
 - Zeros are only removed where a zero is impossible, such as in a blood pressure. For a fare or a salary the script shows the line and leaves the decision to you. So it does with a 99999 that may be the largest number that fits.
 - The same column name twice, tables with row names of their own, and cells that hold lists get code that works.

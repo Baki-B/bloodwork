@@ -10,10 +10,10 @@ import pandas as pd
 from .dates import MONTHS
 from .letters import unbreak
 from .meaning import impossible_values
-from .names import words
+from .names import is_naming, words
 from .personal import EMAIL, kind_of
 from .rules import broken_rules
-from .sample import EXACT, LABEL, Column, Sample
+from .sample import EXACT, Column, Sample
 
 SEPARATORS = re.compile(r"(?<=\w)[\s_\-.]+(?=\w)")  # between two words only: "B-" is not "B"
 MOST = 20_000  # rows that are enough to compare columns with each other
@@ -169,7 +169,7 @@ def _same_kind(a, b):
     if not a.is_number and not b.is_number:
         return bool(a.dates) == bool(b.dates)  # a drink and the day on which its recipe was changed
     if a.is_number and b.is_number:  # the one has to rise with the other, or fall
-        if LABEL.search(a.name) and LABEL.search(b.name):
+        if is_naming(a.name) and is_naming(b.name):
             return True
         x, y = a.numbers(), b.numbers()
         there = np.isfinite(x) & np.isfinite(y)
@@ -177,7 +177,7 @@ def _same_kind(a, b):
         return bool(len(x) > 2 and x.std() > 0 and y.std() > 0 and abs(np.corrcoef(x, y)[0, 1]) >= 0.95)
     number, word = (a, b) if a.is_number else (b, a)
     high = np.abs(number.values[np.isfinite(number.values)]).max(initial=0)
-    return bool(not word.dates and (number.distinct <= 2 or number.is_whole and (LABEL.search(number.name) or high < 1000)))
+    return bool(not word.dates and (number.distinct <= 2 or number.is_whole and (is_naming(number.name) or high < 1000)))
 
 
 def twin_columns(s):
@@ -373,16 +373,17 @@ def broken_letters(s):
     for c in s.columns:
         if c.texts is None or c.is_number:
             continue
-        hit, k = [], 0
-        for i, t in enumerate(c.texts):
+        hit = []
+        for t, k in zip(c.texts, c.counts):
             fixed = t if t.isascii() else unbreak(t)
-            if fixed != t or "\ufffd" in t:
-                k += int(c.counts[i])
-                hit.append((int(c.counts[i]), t, fixed if fixed != t else None))
+            if "\ufffd" in fixed:  # the letter was already gone when the file was written
+                hit.append((int(k), t, None))
+            elif fixed != t:
+                hit.append((int(k), t, fixed))
         if hit:
             hit.sort(key=lambda h: (h[2] is None, -h[0]))
-            few = {t: fixed for _, t, fixed in hit if fixed} if len(hit) <= 12 else {}
-            found.append([c.name, hit[0][1], hit[0][2], k, few])
+            few = {t: fixed for _, t, fixed in hit if fixed} if len(hit) <= 12 and max(len(t) for _, t, _ in hit) <= 80 else {}
+            found.append([c.name, hit[0][1], hit[0][2], sum(h[0] for h in hit), few])
     found.sort(key=lambda f: -f[3])
     return len(found), {"columns": found}
 
@@ -403,15 +404,19 @@ def codes_as_numbers(s):
             if re.fullmatch(r"-?\d+", t) and int(float(t)) != int(t):
                 found.append([c.name, t, str(int(float(t))), "long"])
     land = [c for c in s.columns if c.na]  # unless NA is what stands for a blank all over the table
-    found += [[c.name, "NA", "", "namibia"] for c in land if all(map(_countries, land))]
+    found += [[c.name, "NA", "", _place(c)] for c in land if all(map(_place, land))]
     return len(found), {"columns": found}
 
 
-def _countries(c):
-    """Two-letter codes, and not those of the United States or Canada."""
-    if c.is_number or c.texts is None or c.distinct < 25 or not {"NG", "ZA", "NO"} & set(c.texts):
-        return False
-    return sum(k for t, k in zip(c.texts, c.counts) if re.fullmatch("[A-Z]{2}", t)) >= 0.95 * c.filled
+def _place(c):
+    """What the letters NA stand for in this column: Namibia among codes of countries, North America among those of continents."""
+    if c.is_number or c.texts is None:
+        return None
+    if {"AF", "AS", "EU"} <= set(c.texts) <= {"AF", "AN", "AS", "EU", "OC", "SA"}:
+        return "america"
+    codes = sum(k for t, k in zip(c.texts, c.counts) if re.fullmatch("[A-Z]{2}", t))
+    # and not those of the United States or Canada
+    return "namibia" if c.distinct >= 25 and codes >= 0.95 * c.filled and {"NG", "ZA", "NO"} & set(c.texts) else None
 
 
 _MONTH = "|".join(m for m in MONTHS if len(m) == 3)
@@ -542,7 +547,7 @@ def stray_values(s):
     """A price of 5400 where the next one is 510. Judged by the gap, so that columns with a long tail are left alone."""
     found, scales = [], []
     for c in s.columns:
-        if not c.is_number or c.is_label or c.distinct < 12 or c.is_whole and LABEL.search(c.name):  # a number that is a name
+        if not c.is_number or c.is_label or c.distinct < 12 or c.is_whole and is_naming(c.name):  # a number that is a name
             continue
         if scale := _scale(s, c):
             scales.append(scale)
@@ -579,7 +584,7 @@ def capped_values(s):
     """House prices of exactly 500,001, a thousand times. Whatever was above the limit was written down as the limit."""
     found = []
     for c in s.columns:
-        if not c.is_number or c.is_label or c.distinct < 40 or c.is_whole and LABEL.search(c.name):
+        if not c.is_number or c.is_label or c.distinct < 40 or c.is_whole and is_naming(c.name):
             continue
         ok = np.isfinite(c.values) & ~c.disguised
         order = np.argsort(c.values[ok])

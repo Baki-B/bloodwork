@@ -13,9 +13,8 @@ from pathlib import Path
 
 import numpy as np
 
-from .names import words
+from .names import is_naming, words
 from .personal import kind_of as personal_kind
-from .sample import LABEL
 
 # kind: (words that announce it, lowest, highest possible value)
 KINDS = {
@@ -210,7 +209,7 @@ def read_as(s):
         personal = personal_kind(c)
         many = int(real.sum())
         code = c.is_whole and (
-            LABEL.search(c.name) or c.texts is not None and any(x[0] == "0" and len(x) > 1 and x.isdigit() for x in c.texts[:200])
+            is_naming(c.name) or c.texts is not None and any(x[0] == "0" and len(x) > 1 and x.isdigit() for x in c.texts[:200])
         )
         read = (
             "empty"
