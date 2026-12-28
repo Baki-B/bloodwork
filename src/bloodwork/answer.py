@@ -342,6 +342,8 @@ def formula_leak(t: Target):
 
 def _fit(A, b, half):
     """Least squares on one half; how much of the other half it explains, and the weights."""
+    size, tall = np.maximum(np.abs(A).max(0), 1e-300), max(np.abs(b).max(), 1e-300)  # 1e300 squared is too much for a computer
+    A, b = A / size, b / tall
     if half is None:
         half = np.ones(len(b), bool)
         z = half
@@ -352,7 +354,9 @@ def _fit(A, b, half):
     guess = (A[z] - mean) / sd @ w[:-1] + w[-1]
     # judged without the worst rows: a few typing errors do not make a sum less of a sum
     off = np.sort((b[z] - guess) ** 2)[: max(1, int(0.98 * z.sum()))].sum()
-    return 1 - off / max(((b[z] - b[z].mean()) ** 2).sum(), 1e-300), np.r_[w[:-1] / sd, w[-1] - (mean / sd * w[:-1]).sum()]
+    with np.errstate(over="ignore"):
+        weights = np.r_[w[:-1] / sd / size, w[-1] - (mean / sd * w[:-1]).sum()] * tall
+    return 1 - off / max(((b[z] - b[z].mean()) ** 2).sum(), 1e-300), weights
 
 
 def _pair_leak(t):

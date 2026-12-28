@@ -7,14 +7,18 @@ import json
 import re
 from datetime import date
 from html import escape
+from os import PathLike
+
+import pandas as pd
 
 from .answer import Target, guess_target
+from .files import read
 from .judge import CRITICAL, FOUND, PANELS, findings, judge, reference
 from .meaning import question, read_as, take_notes
-from .measure import measure, plain
+from .measure import finite, measure, plain
 from .repair import code, reading, script
-from .sample import Sample, read
-from .words import NAMES, READ, SAY, UI, number, remark, rule_text, tell, value, value_text, why
+from .sample import Sample
+from .words import NAMES, READ, SAY, UI, counted, number, remark, rule_text, tell, value, value_text, visible, why
 
 
 class Report:
@@ -34,7 +38,10 @@ class Report:
         self.critical = [r for r in self.findings if r.level == CRITICAL]
 
     def __getitem__(self, test):
-        return next(r for r in self.results if r.test == test)
+        for r in self.results:
+            if r.test == test:
+                return r
+        raise KeyError(f"{test!r} was not measured. What was measured: " + ", ".join(r.test for r in self.results))
 
     # ---- pieces shared by all forms
 
@@ -87,11 +94,19 @@ class Report:
     def _notes(self):
         ui, notes = UI[self.lang], []
         if self.sample.broken:
-            notes.append(ui["broken"].format(n=number(self.sample.broken, self.lang)))
-        if self.sample.sheets > 1:
-            notes.append(ui["sheets"].format(n=self.sample.sheets))
-        if self.sample.unnamed:
+            notes.append(counted(ui, "broken", self.sample.broken, self.lang).format(n=number(self.sample.broken, self.lang)))
+        s, told = self.sample, self.sample.told
+        if s.sheets > 1:
+            notes.append(ui["sheet" if "sheet_name" in told else "sheets"].format(n=s.sheets, name=told.get("sheet_name")))
+        if told.get("skiprows"):
+            notes.append(ui["skipped" if told["skiprows"] > 1 else "skipped_one"].format(n=told["skiprows"]))
+        if s.unnamed:
             notes.append(ui["unnamed"])
+        elif "names" in told and told["names"][0] == "Unnamed: 0":
+            notes.append(ui["row_names"])
+        nameless = sum(bool(re.fullmatch(r"Unnamed: \d+", c.name)) for c in s.columns)
+        if nameless > max(1, 0.4 * len(s.columns)):
+            notes.append(ui["nameless"].format(n=nameless, m=len(s.columns)))
         if self.sample.notes:
             notes.append(ui["by_notes"].format(n=len(self.sample.notes), m=len(self.sample.columns)))
         if self.unknown:
@@ -138,52 +153,64 @@ class Report:
 
     def text(self, color=False):
         ui, names = UI[self.lang], NAMES[self.lang]
-        paint = (lambda s, c: f"\033[{c}m{s}\033[0m") if color else (lambda s, c: s)
-        out = ["", paint(f"  {ui['title']}", "1")]
+        bold, faint, blue, by_level = "1", "2", "36", {0: "0", 1: "33", 2: "1;31"}
+        out = [("", None), (f"  {ui['title']}", bold)]  # lines, each with its colour
+
+        def add(*lines, c=None):
+            out.extend((line, c) for line in lines)
+
         width = max(len(k) for k, _ in self._facts())
-        out += [f"  {k:<{width}}  {v}" for k, v in self._facts()] + [""]
-        out += [f"  {x}" for x in self._notes()] + [""] * bool(self._notes())
+        add(*(f"  {k:<{width}}  {v}" for k, v in self._facts()), "")
+        if self._notes():
+            add(*(line for x in self._notes() for line in _wrap(x, 2)), "")
         if self._reading():
-            out += [f"  {ui['reading']}", paint(f"      {self._reading()}", "36"), ""]
-        out.append(paint(f"  {ui['test']:<34}{ui['result']:>14}  {'':<9} {ui['normal']}", "2"))
+            add(f"  {ui['reading']}")
+            add(*(f"      {line}" for line in self._reading().splitlines()), c=blue)
+            add("")
+        add(f"  {ui['test']:<34}{ui['result']:>14}  {'':<9} {ui['normal']}", c=faint)
         for panel in PANELS:
             rows, quiet = self._panel(panel)
             if not rows and not quiet and panel != "answer":
                 continue
-            out.append(paint(f"  {ui['panels'][panel]}", "1"))
+            add(f"  {ui['panels'][panel]}", c=bold)
             if not rows and not quiet:
-                out.append(f"    {ui['no_answer']}")
+                add(f"    {ui['no_answer']}")
             for r in rows:
                 value, normal = value_text(r, self.lang)
-                line = (
-                    f"    {names[r.test]:<32}{value:>14}  {self._flag(r) if r.level else '':<9} {normal:<18}{remark(r, self.lang)}".rstrip()
-                )
-                out.append(paint(line, {0: "0", 1: "33", 2: "1;31"}[r.level]))
+                flag = self._flag(r) if r.level else ""
+                line = f"    {names[r.test]:<32}{value:>14}  {flag:<9} {normal:<18}{remark(r, self.lang)}"
+                add(line.rstrip(), c=by_level[r.level])
             if quiet:
-                out += _wrap(f"{ui['nothing']} {', '.join(quiet)}.")
-        out += ["", paint(f"  {self._summary()}", "1")]
+                add(*_wrap(f"{ui['nothing']} {', '.join(quiet)}."))
+        add("")
+        add(f"  {self._summary()}", c=bold)
         for r, found, reason, lines in self._steps():
-            out += ["", paint(f"  {names[r.test]} ({self._flag(r)})", {1: "33", 2: "1;31"}[r.level]), *_wrap(found), *_wrap(reason)]
-            out += [paint(f"      {line}", "36") for line in lines.splitlines()]
+            add("")
+            add(f"  {names[r.test]} ({self._flag(r)})", c=by_level[r.level])
+            add(*_wrap(found), *_wrap(reason))
+            add(*(f"      {line}" for line in lines.splitlines()), c=blue)
         kept = self._kept()
         if kept:
-            out += ["", paint(f"  {ui['rules']}", "1"), *(f"    {x}" for x in kept[:6])] + (
-                [f"    {SAY[self.lang]['more'].format(n=len(kept) - 6)}"] if len(kept) > 6 else []
-            )
-        out += ["", *_wrap(self._legend(), 2)]
-        if self.usable:
-            out += _wrap(ui["points"], 2)
-        if not self.sample.notes:
-            out += _wrap(ui["teach"], 2)
-        return "\n".join([*out, ""])
+            add("")
+            add(f"  {ui['rules']}", c=bold)
+            add(*(f"    {x}" for x in kept[:6]), *([f"    {SAY[self.lang]['more'].format(n=len(kept) - 6)}"] if len(kept) > 6 else []))
+        add("", *(line for x in self._legend(ui["teach"] if not self.sample.notes else "") for line in _wrap(x, 2)), "")
+        return "\n".join(f"\033[{c}m{visible(x)}\033[0m" if color and c else visible(x) for x, c in out)
 
     def __str__(self):
         return self.text()
 
-    def _legend(self):
-        return UI[self.lang]["legend_text"].format(
-            n=number(reference()["datasets"], self.lang), m=number(reference()["with_answer"], self.lang)
-        )
+    def _legend(self, *more):
+        """What a reader has to know, sentence by sentence."""
+        ui, n = UI[self.lang], lambda x: number(x, self.lang)
+        out = [ui["legend_text"].format(n=n(reference()["datasets"]), m=n(reference()["with_answer"]))]
+        if self.usable:
+            out.append(ui["points"])
+        if any(r.test in ("broken_rules", "stray_values", "contradictions", "wrong_answers") for r in self.findings):
+            first = self.sample.told.get("skiprows", 0) + (1 if self.sample.unnamed else 2)
+            lines = self.sample.reader in ("read_csv", "read_excel")
+            out.append(ui["counted"] + (" " + ui["first_line"].format(k=first) if lines else ""))
+        return [x for x in (*out, *more) if x]
 
     # ---- data
 
@@ -214,7 +241,7 @@ class Report:
         }
 
     def json(self):
-        return json.dumps(self.data(), indent=2, ensure_ascii=False, default=str)
+        return json.dumps(finite(self.data()), indent=2, ensure_ascii=False, allow_nan=False, default=str)
 
     # ---- repairs
 
@@ -248,9 +275,9 @@ class Report:
         if self._reading():
             extra += f'<p class="note">{e(ui["reading"])}</p><pre class="read">{e(self._reading())}</pre>'
         facts = "".join(f"<div><dt>{e(k)}</dt><dd>{e(v)}</dd></div>" for k, v in [*self._facts(), (ui["drawn"], _day(self.lang))])
-        legend = [ui["legend"], self._legend()] + ([ui["points"]] if self.usable else [])
+        legend = [ui["legend"], *self._legend()]
         read = self._read()
-        return PAGE.format(
+        page = PAGE.format(
             lang=self.lang,
             title=e(f"{ui['title']}: {self.sample.name}"),
             h1=e(ui["title"]),
@@ -269,6 +296,7 @@ class Report:
             read=read,
             notes=f'<section class="notes"><h2>{e(ui["notes"])}</h2>{notes}</section>' if notes else "",
         )
+        return visible(page)
 
     def _read(self):
         """How every column was understood, and the rules that the table keeps."""
@@ -385,10 +413,15 @@ tbody tr:not(.panel)>*{{border:0;padding:0;width:auto!important}} .value{{paddin
 
 
 def _take(x, name):
-    if isinstance(x, Sample):
+    """A table from a file name, from a DataFrame of any library, or from whatever pandas can turn into one."""
+    if isinstance(x, Sample):  # the page in the browser reads the file itself
         return x
+    if isinstance(x, (str, PathLike)):
+        return read(x)
+    if hasattr(x, "collect") and not hasattr(x, "to_pandas"):  # a LazyFrame of polars
+        x = x.collect()
     x = x.to_pandas() if hasattr(x, "to_pandas") else x
-    return Sample(x, name) if hasattr(x, "columns") else read(x)
+    return Sample(x if isinstance(x, pd.DataFrame) else pd.DataFrame(x), name)
 
 
 def check(data, target=None, test=None, lang="en", notes=None) -> Report:

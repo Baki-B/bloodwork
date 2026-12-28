@@ -66,8 +66,8 @@ def found(test, value, details):
 
 def one(job):
     from bloodwork.answer import Target
+    from bloodwork.files import read
     from bloodwork.measure import measure
-    from bloodwork.sample import read
 
     warnings.simplefilter("ignore")
     repo, name, data, target = job

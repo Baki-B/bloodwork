@@ -153,7 +153,7 @@ def duplicate_rows(s):
 
 
 def constant_columns(s):
-    found = [c.name for c in s.columns if c.distinct <= 1]
+    found = [c.name for c in s.columns if c.distinct <= 1] if s.n >= 10 else []
     return len(found), {"columns": found}
 
 

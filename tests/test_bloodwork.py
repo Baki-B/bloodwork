@@ -14,6 +14,7 @@ import pytest
 from bloodwork import ask, check
 from bloodwork.__main__ import main
 from bloodwork.demo import TARGET, table
+from bloodwork.files import layout, stem
 from bloodwork.judge import PANELS, WEIGHT, reference
 from bloodwork.names import words as words_of
 from bloodwork.repair import UNBREAK, code, reading
@@ -934,12 +935,17 @@ def test_broken_rows_are_counted(tmp_path):
     clean().to_csv(p, index=False)
     p.write_text(p.read_text() + "1,2,3,4,5,6,7,8\n")
     report = check(p, "left")
-    assert report.sample.n == N and "1 rows had too many cells" in report.text()
+    assert report.sample.n == N and "1 row had too many cells" in report.text()
 
 
-@pytest.mark.parametrize(
-    "content", ["a,b\n", "a,b\n1,2\n", "a\n1\n2\n", "a,b\n,\n,\n", "a,a\n1,1\n2,2\n", 'a;b\n"x;y";2\n', "\n\na,b\n1,2\n"]
-)
+def test_a_table_without_rows(tmp_path):
+    (tmp_path / "t.csv").write_text("a,b\n")
+    for empty in (tmp_path / "t.csv", pd.DataFrame({"a": [], "b": []})):
+        with pytest.raises(ValueError, match="has no rows"):
+            check(empty)
+
+
+@pytest.mark.parametrize("content", ["a,b\n1,2\n", "a\n1\n2\n", "a,b\n,\n,\n", "a,a\n1,1\n2,2\n", 'a;b\n"x;y";2\n', "\n\na,b\n1,2\n"])
 def test_tiny_files_do_not_crash(content, tmp_path):
     (tmp_path / "t.csv").write_text(content)
     check(tmp_path / "t.csv").html()
@@ -955,7 +961,6 @@ def odd_frames():
     yield pd.DataFrame(np.c_[i, i % 3], columns=["a", "a"])
     yield pd.DataFrame(np.c_[i, i % 3], columns=pd.MultiIndex.from_tuples([("x", 1), ("x", 2)]))
     yield pd.DataFrame(np.c_[i % 5, i % 3])
-    yield pd.DataFrame({"a": [], "b": []})
     yield pd.DataFrame({"a": [np.inf, -np.inf, *range(58)], "b": i + 1j})
     yield pd.DataFrame({"a": [1, "x", None, 2.5] * 15, "b": [None] * 60})
 
@@ -1095,3 +1100,187 @@ def test_everything_is_there_in_both_languages():
     for words_ in (NAMES, SAY, WHY, UI, READ):
         assert words_["en"].keys() == words_["tr"].keys()
     assert reference()["datasets"] > 3000
+
+
+# ---------- files as people have them ----------
+
+LAYOUTS = {
+    "written by R": ('"a","b"\n"1",10,x\n"2",11,y\n"3",12,z\n', ["Unnamed: 0", "a", "b"], 3),
+    "written by R with spaces": ('"a" "b"\n"1" 10 "x y"\n"2" 11 "y"\n"3" 12 "z"\n', ["Unnamed: 0", "a", "b"], 3),
+    "comments": ("# made by a sensor, in Celsius\n# 2024\nt,v\n1,2\n2,3\n3,4\n", ["t", "v"], 3),
+    "names in a comment": ("# from a genome browser\n#id,name,score\n1,x,3\n2,y,4\n3,z,5\n", ["#id", "name", "score"], 3),
+    "title": ("Sales report 2024,,\n,,\nname,qty,price\nA,1,2\nB,2,3\nC,3,4\n", ["name", "qty", "price"], 3),
+    "World Bank": (
+        '"Data Source","World Development Indicators",\n\n"Last Updated","2024-06-28",\n\n'
+        '"Country","Code","1960","1961",\n"Aruba","ABW","1.5","",\n"Chad","TCD","","2.5",\n"Peru","PER","3.5","4.5",\n',
+        ["Country", "Code", "1960", "1961", "Unnamed: 4"],
+        3,
+    ),
+    "line for Excel": ("sep=;\na;b\n1;2\n3;4\n", ["a", "b"], 2),
+    "columns made with spaces": ("  1.5   8  x\n 15.0  16  y\n 16.0   8  z\n", ["column_1", "column_2", "column_3"], 3),
+    "other quotation marks": ("a,b\n'x, y',1\n'z',2\n'p, q',3\n", ["a", "b"], 3),
+    "comma at the end of every row": ("a,b\n1,2,\n3,4,\n", ["a", "b"], 2),
+    "a last column without a name": ("a,b\n1,2,x\n1,4,\n1,5,y\n", ["a", "b", "Unnamed: 2"], 3),
+    "one column": ("a;b\n1\n2\n3\n", ["a;b"], 3),
+    "one column with commas": ('price\n"$1,200.50"\n$900.10\n$1,300.00\n$2,100.00\n'.replace('"', ""), ["price"], 4),
+    "one column of texts": ("text\nhello, you\nfine; thanks, and you?\nyes\n", ["text"], 3),
+    "one column of times": ("wait\n0 days 00:06:45\n1 days 00:01:45\n2 days 07:06:45\n", ["wait"], 3),
+    "names missing but one": (",value\n0,5\n1,6\n2,7\n", ["Unnamed: 0", "value"], 3),
+    "text with quotes and commas": ('id,json\n1,"[{""a"": 1, ""b"": 2}]"\n2,"[{""a"": 3, ""b"": 4}]"\n', ["id", "json"], 2),
+}
+
+
+@pytest.mark.parametrize("name", LAYOUTS)
+def test_files_as_people_have_them(name, tmp_path, monkeypatch):
+    """The table is found wherever it begins, and the report says how pandas has to read the file."""
+    text, columns, rows = LAYOUTS[name]
+    monkeypatch.chdir(tmp_path)
+    Path("t.csv").write_text(text, encoding="utf-8")
+    s = check("t.csv").sample
+    assert ([c.name for c in s.columns], s.n) == (columns, rows)
+    space = {"pd": pd}
+    exec(reading(s), space)
+    assert (list(space["df"].columns), len(space["df"])) == (columns, rows)
+
+
+def test_what_is_no_table(tmp_path):
+    p = tmp_path / "speech.txt"
+    p.write_text("Good evening, dear, friends\n" + "a, b, c, d, e\n1, 2, 3, 4, 5, 6\nof, all, that, we, did, this, year\n" * 9)
+    with pytest.raises(ValueError, match="does not look like a table"):
+        check(p)
+
+
+def test_a_title_above_an_excel_table(tmp_path, monkeypatch):
+    pytest.importorskip("openpyxl")
+    monkeypatch.chdir(tmp_path)
+    with pd.ExcelWriter("t.xlsx") as book:
+        pd.DataFrame({"About": ["made by hand"]}).to_excel(book, sheet_name="cover", index=False)
+        clean().to_excel(book, sheet_name="data", index=False, startrow=3)
+        pd.DataFrame(columns=["People who left"]).to_excel(book, sheet_name="data", index=False)
+    report = check("t.xlsx", "left")
+    assert (report.sample.n, report.sample.told) == (N, {"sheet_name": "data", "skiprows": 3})
+    assert "“data”" in report.text() and "first 3 lines" in report.text()
+    space = {"pd": pd}
+    exec(reading(report.sample), space)
+    assert space["df"].shape == (N, 6)
+
+
+def test_a_header_of_two_lines_is_mentioned(tmp_path):
+    (tmp_path / "t.csv").write_text(",2023,,2024,\nshop,mean,max,mean,max\n" + "a,1,2,3,4\nb,2,3,4,5\n" * 9)
+    assert "3 of 5 columns have no name" in check(tmp_path / "t.csv").text()
+
+
+def test_a_packed_table(tmp_path, monkeypatch):
+    import zipfile
+
+    monkeypatch.chdir(tmp_path)
+    clean().to_csv("train.csv", index=False)
+    with zipfile.ZipFile("train.csv.zip", "w") as z:
+        z.write("train.csv")
+    s = check("train.csv.zip").sample
+    space = {"pd": pd}
+    exec(reading(s), space)
+    assert s.n == N and space["df"].shape == (N, 6)
+    with zipfile.ZipFile("two.zip", "w") as z:
+        z.write("train.csv")
+        z.write("train.csv", "test.csv")
+    with pytest.raises(ValueError, match="holds 2 files"):
+        check("two.zip")
+    Path("bad.csv.gz").write_bytes(b"this was never packed")
+    with pytest.raises(ValueError, match="is damaged"):
+        check("bad.csv.gz")
+
+
+@pytest.mark.parametrize(
+    "file, name",
+    [("sales.2024.csv", "sales.2024"), ("a.csv.gz", "a"), ("A.CSV", "A"), ("v1.2", "v1.2"), (".csv", "table"), ("a.b.parquet", "a.b")],
+)
+def test_names_of_what_is_written(file, name):
+    assert stem(file) == name
+
+
+def test_layout_of_nothing():
+    assert layout("x", "t.csv") == {} and layout("\n\n", "t.csv") == {}
+
+
+# ---------- names and rows of a DataFrame ----------
+
+
+def test_the_same_name_twice():
+    d = pd.DataFrame(np.c_[np.arange(60) % 7, np.ones(60), np.arange(60) % 5], columns=["a", "b", "a"])
+    space = {"df": d.assign(**{"b": 1})}
+    exec(check(d).script().replace("df.to_csv", "#"), space)
+    assert list(space["df"].columns) == ["a", "a (2)"]
+
+
+def test_rows_are_called_by_their_own_names():
+    d = clean()
+    d.loc[5, "pay"] = 9e9
+    for index, line in (
+        (np.arange(N), "df.loc[[5], ['pay']]"),
+        (np.arange(N) + 100, "df.loc[[105], ['pay']]"),
+        (np.zeros(N, int), "df[['pay']].iloc[[5]]"),
+    ):
+        report = check(d.set_index(index), "left")
+        assert line in report.text()
+        assert (d.set_index(index).pipe(lambda df: eval(line)) == 9e9).all(axis=None)
+
+
+def test_whatever_pandas_can_turn_into_a_table():
+    rows = clean().head(50)
+    for data in (rows.to_dict("records"), rows.to_dict("list"), rows.to_numpy()):
+        assert len(check(data).sample.columns) == 6
+    assert check(rows["age"]).sample.n == 50
+    pl = pytest.importorskip("polars")
+    assert check(pl.from_dict(rows.to_dict("list")).lazy()).sample.n == 50
+
+
+def test_an_unknown_test_is_a_key_error():
+    with pytest.raises(KeyError, match="was not measured"):
+        check(clean())["answer_leek"]
+
+
+# ---------- hostile files ----------
+
+
+def test_no_name_becomes_code(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    evil = "import os; os.mkdir('hacked')"
+    d = pd.DataFrame({f"a\r{evil}": [7] * 60, f"b\u2028{evil}": ["?"] * 5 + list(range(55)), f"'); {evil} #": [1] * 60, "c": range(60)})
+    name = "t.csv" if sys.platform == "win32" else f"t\n{evil}\n#.csv"
+    d.to_csv(name, index=False)
+    exec(check(name).script(), {})
+    assert not Path("hacked").exists()
+
+
+def test_the_screen_gets_no_orders():
+    """A file may hold characters that clear a terminal or write backwards."""
+    d = pd.DataFrame({"\x1b[2Ja\x00": ["?"] * 5 + list(range(55)), "\u202eb": ["?"] * 5 + list(range(55)), "c": ["\x1b[31mx"] * 60})
+    report = check(d)
+    for text in (report.text(), report.html(), report.script()):
+        assert not {"\x1b", "\x00", "\u202e"} & set(text)
+    assert "\\x1b[2Ja" in report.text()
+
+
+def test_json_without_infinity():
+    d = pd.DataFrame({"a": [np.inf, -np.inf, np.nan, *range(57)], "b": [1e308, -1e308, 1e-300] * 20, "y": [0, 1, 1.5] * 20})
+    json.loads(check(d, "y").json(), parse_constant=lambda x: pytest.fail(x))
+
+
+@pytest.mark.parametrize("wrong", ["folder", "missing", "output"])
+def test_errors_are_one_line(wrong, tmp_path, capsys):
+    clean().to_csv(tmp_path / "t.csv", index=False)
+    call = {"folder": [tmp_path], "missing": [tmp_path / "no.csv"], "output": [tmp_path / "t.csv", "--html", tmp_path / "no" / "x.html"]}[
+        wrong
+    ]
+    with pytest.raises(SystemExit) as stop:
+        main([str(x) for x in call])
+    err = capsys.readouterr().err
+    assert stop.value.code == 2 and err.startswith("bloodwork: ") and err.count("\n") == 1
+
+
+def test_one_is_not_many(tmp_path):
+    d = clean()
+    d.loc[3, "left"] = np.nan
+    text = report_of(d, tmp_path).text()
+    assert "1 row has no answer." in text and "1 rows" not in text

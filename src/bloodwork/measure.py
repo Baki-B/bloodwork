@@ -51,3 +51,12 @@ def plain(x):
     if isinstance(x, (list, tuple, set)):
         return [plain(v) for v in x]
     return x.item() if isinstance(x, np.generic) else x
+
+
+def finite(x):
+    """JSON knows no infinity and no NaN."""
+    if isinstance(x, dict):
+        return {k: finite(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [finite(v) for v in x]
+    return None if isinstance(x, float) and not np.isfinite(x) else x

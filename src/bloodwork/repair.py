@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import numpy as np
 
+from .files import stem
 from .meaning import outside
 from .personal import EMAIL
+from .words import visible
 
 UNBREAK = """def unbreak(text):
     for _ in range(3):
@@ -62,11 +64,16 @@ def _each(columns, line, name="df"):
 
 def reading(sample, codes=(), name=None):
     """The call that reads the file properly."""
-    text = ".rename(columns=str)" if sample.renamed else ""  # years as column names, for example
+    names = {
+        "text": "df.columns = [str(c) for c in df.columns]",  # years, for example
+        "new": f"df.columns = {list(sample.by_name)!r}",  # the same name twice
+        None: "",
+    }[sample.names]
     if sample.path is None:
-        return f"df = df{text}" if text else ""
+        return names
     told = {**sample.told, **({"dtype": {c: "str" for c in codes}} if codes else {})}
-    return f"df = pd.{sample.reader}({name or sample.name!r}" + "".join(f", {k}={v!r}" for k, v in told.items()) + ")" + text
+    call = f"df = pd.{sample.reader}({name or sample.name!r}" + "".join(f", {k}={v!r}" for k, v in told.items()) + ")"
+    return "\n".join(x for x in (call, names) if x)
 
 
 def code(r, sample, target=None, gone=None, converted=False):
@@ -80,6 +87,12 @@ def code(r, sample, target=None, gone=None, converted=False):
         left = [c for c in dict.fromkeys(names) if c not in gone and c != target]
         gone.update(left)
         return f"df = df.drop(columns={left!r})" if left else ""
+
+    def look(at, names=None):
+        how = sample.rows(at)
+        if names is None:
+            return f"df.{how}]"
+        return f"df.{how}, {names!r}]" if how.startswith("loc") else f"df[{names!r}].{how}]"
 
     if t == "emptiest_column":
         bad = [(c, v) for c, v in d["columns"] if v > r.limit and c not in gone and c != target]
@@ -132,11 +145,14 @@ def code(r, sample, target=None, gone=None, converted=False):
             out.append(f"{x} = {x}.mask({' | '.join(tests) if len(tests) > 1 else tests[0][1:-1]})")
         return "\n".join(out)
     if t == "broken_rules":
-        return "\n".join(f"df.loc[{x['at'][:8]!r}, {x['columns'][:6]!r}]" for x in d["rules"][:3])
+        return "\n".join(look(x["at"][:8], x["columns"][:6]) for x in d["rules"][:3])
     if t == "known_too_late":
         return drop(d["found"] or d["asked"])
     if t == "duplicate_rows":
-        return "df = df.drop_duplicates(" + (f"subset=df.columns.difference({d['ignored']!r})" if d["ignored"] else "") + ")"
+        those = f"subset=df.columns.difference({d['ignored']!r})" if d["ignored"] else ""
+        if any(c.nested for c in sample.columns):  # pandas cannot compare lists
+            return f"df = df[~df.astype(str).duplicated({those})]"
+        return f"df = df.drop_duplicates({those})"
     if t == "constant_columns":
         return drop(d["columns"])
     if t == "twin_columns":
@@ -193,7 +209,7 @@ def code(r, sample, target=None, gone=None, converted=False):
         return "df.columns = [' '.join(c.split()) for c in df.columns]"
     if t == "stray_values":
         rows = sorted({i for f in d["columns"][:4] for i in f[4][:4]})
-        return f"df.loc[{rows!r}, {[f[0] for f in d['columns'][:4]]!r}]"
+        return look(rows, [f[0] for f in d["columns"][:4]])
     if t == "capped_values":
         side = {
             c: f"df[{c!r}]" if converted or _as_numbers(column[c]) else f"pd.to_numeric(df[{c!r}], errors='coerce')"
@@ -230,7 +246,7 @@ def code(r, sample, target=None, gone=None, converted=False):
     if t == "sorted_answers":
         return "df = df.sample(frac=1, random_state=0)"
     if t in ("contradictions", "wrong_answers"):
-        return f"df.iloc[{d['at'][: 8 if t == 'contradictions' else 20]!r}]" if d["at"] else ""
+        return look(d["at"][: 8 if t == "contradictions" else 20]) if d["at"] else ""
     if t == "class_balance":
         return "train_test_split(X, y, stratify=y)\nbalanced_accuracy_score(y_test, prediction)" if r.value >= 0.9 else ""
     if t == "unanswered_rows":
@@ -263,13 +279,14 @@ def script(report, ui, tell):
     s, target = report.sample, report.target if report.usable else None
     found = {r.test: r for r in report.findings}
     codes = [f[0] for f in found["codes_as_numbers"].details["columns"]] if "codes_as_numbers" in found else []
-    out, gone = [f"# {ui['script'].format(name=s.name)}", "import pandas as pd", ""], set()
 
-    def note(r):
-        return [f"# {line}" for line in _wrap(tell(r))]
+    def note(text):  # a name with a line break in it must not become a line of code
+        return [f"# {visible(line)}" for line in _wrap(text)]
+
+    out, gone = [*note(ui["script"].format(name=s.name)), "import pandas as pd", ""], set()
 
     if codes:
-        out += note(found["codes_as_numbers"])
+        out += note(tell(found["codes_as_numbers"]))
     out += [reading(s, codes, s.path) or "# df is the table that was looked at", ""]
     asked = (
         {"known_too_late"} if "known_too_late" in found and not found["known_too_late"].details["found"] else set()
@@ -277,9 +294,8 @@ def script(report, ui, tell):
     for t in ORDER:
         lines = code(found[t], s, target, gone, converted=True) if t in found and t not in asked else ""
         if lines:
-            out += [*note(found[t]), *lines.splitlines(), ""]
-    stem = s.name.split(".")[0]
-    out += [f"df.to_csv({stem + '.clean.csv'!r}, index=False)", ""]
+            out += [*note(tell(found[t])), *lines.split("\n"), ""]
+    out += [f"df.to_csv({stem(s.name) + '.clean.csv'!r}, index=False)", ""]
     for tests, title in ((LOOK, ui["look"]), (TRAIN, ui["training"])):
         blocks = [
             (found[t], lines)
@@ -288,7 +304,7 @@ def script(report, ui, tell):
         ]
         if blocks:
             out += [f"# {title}"] + [
-                f"#   {x}" for r, lines in blocks for x in [*_wrap(tell(r)), *("    " + y for y in lines.splitlines()), ""]
+                f"#   {x}" for r, lines in blocks for x in [*map(visible, _wrap(tell(r))), *("    " + y for y in lines.split("\n")), ""]
             ]
     return "\n".join(out).rstrip("# \n") + "\n"
 

@@ -1,16 +1,9 @@
-"""Draws the sample: reads a file as plain text and turns every column into something the tests can work on.
-
-The text is read before pandas gets a chance to interpret it. Leading zeros, "?", "$1,200" and " NA" are still there."""
+"""The sample: a table in which every column has been turned into something the tests can work on."""
 
 from __future__ import annotations
 
-import csv
-import errno
-import gzip
-import json
 import re
 from functools import cached_property
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -152,10 +145,12 @@ class Column:
             and not pd.api.types.is_bool_dtype(series.dtype)
             and not pd.api.types.is_complex_dtype(series.dtype)
         )
+        self.nested = False  # are there lists or dicts inside the cells?
         try:
             codes, uniques = pd.factorize(series)
-        except TypeError:  # lists and dicts inside the cells
-            codes, uniques = pd.factorize(series.map(str, na_action="ignore"))
+        except (TypeError, NotImplementedError):
+            self.nested = True
+            codes, uniques = pd.factorize(series.astype(object).map(str, na_action="ignore"))
         self.typed = numeric
         if numeric:
             values = np.asarray(uniques, dtype=float)
@@ -381,12 +376,13 @@ class Sample:
         """reader, told: the function of pandas that reads this file properly, and what it has to be told."""
         if not len(frame.columns):
             raise ValueError(f"{name} has no columns")
+        if not len(frame):
+            raise ValueError(f"{name} has no rows")
         self.name = name
         self.path = str(path) if path is not None else None
         self.reader, self.told = reader, told or {}
         self.broken = broken  # rows with too many cells, left out
         self.sheets = sheets  # an Excel file can hold several, the first one is looked at
-        self.renamed = not all(isinstance(c, str) for c in frame.columns)
         self.n = len(frame)
         self.columns, seen = [], {}
         for i, c in enumerate(frame.columns):
@@ -394,7 +390,20 @@ class Sample:
             seen[c] = seen.get(c, 0) + 1
             self.columns.append(Column(c if seen[c] == 1 else f"{c} ({seen[c]})", frame.iloc[:, i], raw))
         self.by_name = {c.name: c for c in self.columns}
+        given = list(frame.columns)
+        self.names = None if given == list(self.by_name) else "text" if [str(c) for c in given] == list(self.by_name) else "new"
+        usual = isinstance(frame.index, pd.RangeIndex) and frame.index.start == 0 and frame.index.step == 1
+        self.index = None if usual else frame.index  # how the rows are called when they are not simply counted
         self.notes = {}  # what a person or an assistant said about the columns
+
+    def rows(self, at):
+        """How pandas finds these rows: by their names, or by their places when two rows have the same name."""
+        if self.index is None:
+            return f"loc[{list(at)!r}"
+        names = [x.item() if isinstance(x, np.generic) else x for x in self.index[list(at)]]
+        if self.index.is_unique and all(isinstance(x, (int, str)) for x in names):
+            return f"loc[{names!r}"
+        return f"iloc[{list(at)!r}"
 
     @cached_property
     def rules(self):
@@ -404,7 +413,7 @@ class Sample:
 
     @property
     def unnamed(self):
-        return "names" in self.told
+        return self.told.get("header", 0) is None
 
     def parts(self, columns):
         """One number per row and column. Their sum is the fingerprint of the row; taking one away leaves the row without that column."""
@@ -422,151 +431,3 @@ class Sample:
             for p in self.parts(columns):
                 total += p
         return total
-
-
-# ---------- reading files ----------
-
-
-def _number(text):
-    try:
-        return float(text)
-    except ValueError:
-        return None
-
-
-def _no_names(head: str, delimiter: str) -> bool:
-    """Does the first line hold data instead of column names? Rising whole numbers are names: 2019, 2020, 2021."""
-    first, second = ([*csv.reader(head.splitlines()[:2], delimiter=delimiter)] + [[], []])[:2]
-    unknown = [x.strip() in BLANK or x.strip().casefold() in DISGUISED for x in first]
-    if first and first[0] and any(x.strip() == "?" for x in first):
-        return True
-    a, b = [_number(x) for x in first], [_number(x) for x in second]
-    numbers = [x for x in a if x is not None]
-    if len(a) != len(b) or not numbers or any((x is None) != (y is None) and not u for x, y, u in zip(a, b, unknown)):
-        return False
-    return not all(x == int(x) for x in numbers if np.isfinite(x)) or any(x >= y for x, y in zip(numbers, numbers[1:]))
-
-
-def _read_uneven(path, opener, encoding, delimiter, names):
-    """Some rows have more cells than there are columns. They are left out and counted, not cut to size."""
-    with opener(path, "rt", encoding=encoding, newline="") as f:
-        lines = csv.reader(f, delimiter=delimiter)
-        head = next(lines)
-        width = len(head)
-        rows, broken = [] if names is None else [head], 0
-        for row in lines:
-            if not row:
-                continue
-            if len(row) > width and any(x.strip() for x in row[width:]):
-                broken += 1
-            else:
-                rows.append((row + [""] * width)[:width])
-    return pd.DataFrame(rows, columns=names or head, dtype=object), broken
-
-
-def _delimiter(head: str, path: Path) -> str:
-    if ".tsv" in path.name.lower():
-        return "\t"
-    lines = [line for line in head.splitlines()[:50] if line.strip()]
-    best, score = ",", 0.0
-    for d in ",;\t|":
-        try:
-            widths = [len(r) for r in csv.reader(lines, delimiter=d)]
-        except csv.Error:
-            continue
-        if not widths or widths[0] < 2:
-            continue
-        same = sum(w == widths[0] for w in widths) / len(widths)
-        if same * min(widths[0], 50) ** 0.25 > score:
-            best, score = d, same * min(widths[0], 50) ** 0.25
-    return best
-
-
-def _encodings(raw: bytes):
-    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        return ["utf-16"]
-    for start, name in ((1, "utf-16-le"), (0, "utf-16-be")):  # the same without the mark at the beginning
-        if len(raw) > 3 and raw[start:2000:2].count(0) > 0.8 * len(raw[start:2000:2]):
-            return [name]
-    # Turkish Windows differs from Western Windows in six letters. In Western text they are only common in Icelandic, next to æ
-    turkish = any(b in raw for b in (0xD0, 0xDD, 0xDE, 0xF0, 0xFD, 0xFE)) and 0xE6 not in raw and 0xC6 not in raw
-    return ["utf-8", "cp1254" if turkish else "cp1252", "latin-1"]
-
-
-def _read_json(path, opener, lines):
-    """Without pandas, which turns "01234" into 1234 on the way. Many a .json holds one record per line."""
-    with opener(path, "rt", encoding="utf-8-sig") as f:
-        text = f.read()
-    if not lines:
-        try:
-            data = json.loads(text)
-        except json.JSONDecodeError as e:
-            lines = e.msg == "Extra data"
-            if not lines:
-                raise ValueError(f"{path.name} is no valid JSON: {e}") from None
-    if lines:
-        data = [json.loads(x) for x in text.splitlines() if x.strip()]
-    if not isinstance(data, (list, dict)) or isinstance(data, dict) and not all(isinstance(v, (list, dict)) for v in data.values()):
-        raise ValueError(f"{path.name} does not hold a table, such as a list of records")
-    return Sample(pd.DataFrame(data), path.name, path=path, reader="read_json", told={"lines": True} if lines else None)
-
-
-def read(path) -> Sample:
-    path = Path(path)
-    if path.is_dir():  # Windows would say "permission denied"
-        raise IsADirectoryError(errno.EISDIR, "this is a folder", str(path))
-    low = path.name.lower()
-    opener = gzip.open if low.endswith(".gz") else open
-    low = low.removesuffix(".gz")
-    if low.endswith((".parquet", ".pq")):
-        return Sample(pd.read_parquet(path), path.name, path=path, reader="read_parquet")
-    if low.endswith((".xlsx", ".xls")):
-        with pd.ExcelFile(path) as book:
-            return Sample(
-                book.parse(0, dtype=object, keep_default_na=False),
-                path.name,
-                raw=True,
-                path=path,
-                reader="read_excel",
-                sheets=len(book.sheet_names),
-            )
-    if low.endswith((".json", ".jsonl", ".ndjson")):
-        return _read_json(path, opener, not low.endswith(".json"))
-    with opener(path, "rb") as f:
-        raw = f.read(1 << 18)
-    if not raw.strip():
-        raise ValueError(f"{path.name} is empty")
-    encodings = _encodings(raw)
-    if b"\0" in raw and not encodings[0].startswith("utf-16"):
-        raise ValueError(f"{path.name} is not a table in text form. What can be read: csv, tsv, json, jsonl, xlsx, parquet")
-    for i, enc in enumerate(encodings):
-        try:
-            head = raw.decode(enc, errors="strict" if len(raw) < 1 << 18 else "ignore").removeprefix("\ufeff")
-            sep = _delimiter(head, path)
-            names = None
-            if _no_names(head, sep):
-                names = [f"column_{i + 1}" for i in range(len(next(csv.reader(head.splitlines()[:1], delimiter=sep))))]
-            told = {k: v for k, v, plain in (("sep", sep, ","), ("encoding", enc, "utf-8")) if v != plain}
-            if names:
-                told |= {"header": None, "names": names}
-            try:
-                frame = pd.read_csv(
-                    path,
-                    low_memory=False,
-                    sep=sep,
-                    dtype=str,
-                    keep_default_na=False,
-                    encoding=enc,
-                    index_col=False,
-                    names=names,
-                    header=None if names else 0,
-                )
-                broken = 0
-            except pd.errors.ParserError:
-                frame, broken = _read_uneven(path, opener, enc, sep, names)
-                told["on_bad_lines"] = "skip"
-            return Sample(frame, path.name, raw=True, path=path, reader="read_csv", told=told, broken=broken)
-        except UnicodeDecodeError:
-            if i == len(encodings) - 1:
-                raise
-    raise ValueError(f"cannot read {path.name}")

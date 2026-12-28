@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 UI = {
     "en": {
         "panels": {"table": "Whole table", "columns": "Columns", "answer": "Answer column", "pair": "Training file against test file"},
@@ -49,6 +51,13 @@ UI = {
         "no_answer": "Not tested. Say which column holds the answer: --target NAME",
         "broken": "{n} rows had too many cells and were left out.",
         "sheets": "The file has {n} sheets. Only the first one was looked at.",
+        "sheet": "The file has {n} sheets. Only the largest one, “{name}”, was looked at.",
+        "skipped": "The first {n} lines do not belong to the table and were left out.",
+        "skipped_one": "The first line does not belong to the table and was left out.",
+        "row_names": "There is one name less than there are columns: the first column holds the names of the rows.",
+        "nameless": "{n} of {m} columns have no name. Is there a title above the table, or do the names take up two lines? Then this report is about a misread table. Tidy the file first.",
+        "counted": "Rows are counted from 0, as pandas does.",
+        "first_line": "Row 0 is line {k} of the file.",
         "reading": "This file needs to be read like this:",
         "unnamed": "The file has no column names, so they are called column_1, column_2 and so on.",
         "person": "This is a report about data, not about a person.",
@@ -125,6 +134,13 @@ UI = {
         "no_answer": "Bakılmadı. Cevabın hangi sütunda olduğunu yaz: --target SÜTUN",
         "broken": "{n} satırda fazladan hücre vardı, dışarıda bırakıldı.",
         "sheets": "Dosyada {n} sayfa var. Yalnızca ilkine bakıldı.",
+        "sheet": "Dosyada {n} sayfa var. Yalnızca en büyüğüne, “{name}” sayfasına bakıldı.",
+        "skipped": "İlk {n} satır tabloya ait değil, dışarıda bırakıldı.",
+        "skipped_one": "İlk satır tabloya ait değil, dışarıda bırakıldı.",
+        "row_names": "Sütun sayısından bir eksik ad var: ilk sütunda satırların adları duruyor.",
+        "nameless": "{m} sütunun {n} tanesinin adı yok. Tablonun üstünde bir başlık mı var, yoksa adlar iki satıra mı yayılmış? Öyleyse bu rapor yanlış okunmuş bir tabloyu anlatıyor. Önce dosyayı düzenle.",
+        "counted": "Satırlar pandas'taki gibi 0'dan sayılır.",
+        "first_line": "0. satır, dosyanın {k}. satırıdır.",
         "reading": "Bu dosya şöyle okunmalı:",
         "unnamed": "Dosyada sütun adı yok, bu yüzden adları column_1, column_2 diye gidiyor.",
         "person": "Bu rapor bir insanla değil, bir veri setiyle ilgilidir.",
@@ -433,6 +449,23 @@ SAY = {
     },
 }
 
+ONE = {  # what English says of a single one. Turkish makes no difference
+    "duplicate_rows": "1 row is a copy of another row. Coincidence does not explain that.",
+    "more_rules": "1 more rule is broken somewhere.",
+    "contradictions": "1 row looks like another row but has a different answer. Even a perfect model stops at {p}.",
+    "few": "{a} has only 1 row: too few to learn from and to be examined on.",
+    "unanswered_rows": "1 row has no answer.",
+    "shared_rows": "1 row of the test file is also in the training file.",
+    "broken": "1 row had too many cells and was left out.",
+    "doubts": "worth a look: row {rows}",
+}
+
+
+def counted(say, key, n, lang):
+    """The sentence for one, or for many."""
+    return ONE[key] if lang == "en" and n == 1 else say[key]
+
+
 WHY = {
     "en": {
         "empty_cells": "Whatever you fill in is your guess, not data.",
@@ -608,6 +641,14 @@ def value(n, lang="en"):
     return number(n, lang) if abs(n) >= 10_000 or not float(n).is_integer() else f"{int(n)}"
 
 
+HIDDEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+
+
+def visible(text):
+    """Some characters are orders to the screen, such as "clear it" or "write backwards". A file may hold them, so they are spelled out."""
+    return HIDDEN.sub(lambda m: f"\\x{ord(m[0]):02x}" if ord(m[0]) < 256 else f"\\u{ord(m[0]):04x}", text)
+
+
 def quote(v):
     v = str(v)
     v = " ".join(v.split()) if v.strip() == v else v
@@ -640,7 +681,7 @@ def tell(r, lang, target=None):
     if t == "zero_blanks":
         return _capital(say[t].format(list=some(say["zeros"].format(c=c, k=n(k), v=v(x)) for c, k, x in d["columns"])))
     if t == "duplicate_rows":
-        out = say[t].format(rows=n(d["rows"]))
+        out = counted(say, t, d["rows"], lang).format(rows=n(d["rows"]))
         if d["ignored"]:
             out += " " + say["besides"].format(list=", ".join(d["ignored"][:4]))
         return out + (
@@ -687,7 +728,8 @@ def tell(r, lang, target=None):
         )
     if t == "broken_rules":
         out = [_broken(x, lang) for x in d["rules"][:3]]
-        return " ".join(out + ([say["more_rules"].format(n=len(d["rules"]) - 3)] if len(d["rules"]) > 3 else []))
+        more = len(d["rules"]) - 3
+        return " ".join(out + ([counted(say, "more_rules", more, lang).format(n=more)] if more > 0 else []))
     if t == "known_too_late":
         which = d["found"] or d["asked"]
         return (
@@ -736,7 +778,8 @@ def tell(r, lang, target=None):
     if t == "sorted_answers":
         return say[t].format(a=whole(d["fair"]), b=whole(d["cut"]))
     if t == "contradictions":
-        return say[t + ("_number" if d["number"] else "")].format(rows=n(d["rows"]), p=p(d["ceiling"]))
+        text = say["contradictions_number"] if d["number"] else counted(say, t, d["rows"], lang)
+        return text.format(rows=n(d["rows"]), p=p(d["ceiling"]))
     if t == "wrong_answers":
         a, b = d["says"][0]
         return say[t].format(
@@ -747,7 +790,8 @@ def tell(r, lang, target=None):
         )
     if t == "class_balance":
         out = [say[t].format(a=q(d["usual"]), pct=p(r.value))] if r.value >= 0.9 else []
-        return " ".join(out + ([say["few"].format(a=q(d["smallest"]), k=n(d["rows"]))] if d["rows"] < 10 else []))
+        few = counted(say, "few", d["rows"], lang).format(a=q(d["smallest"]), k=n(d["rows"]))
+        return " ".join(out + ([few] if d["rows"] < 10 else []))
     if t in ("signal", "told_apart"):
         more = (
             " " + say["besides"].format(list=", ".join(d["without"][:4]) + (" …" if len(d["without"]) > 4 else ""))
@@ -770,6 +814,8 @@ def tell(r, lang, target=None):
         return say[t].format(list=some(f"{c}: {q(x)}" for c, x, _ in d["columns"]))
     if t == "constant_columns":
         return say[t].format(list=", ".join(d["columns"][:6]) + (" …" if len(d["columns"]) > 6 else ""))
+    if t in ("unanswered_rows", "shared_rows"):
+        return counted(say, t, d["rows"], lang).format(rows=n(d["rows"]))
     return say[t].format(pct=p(r.value), rows=n(d["rows"]) if "rows" in d else "", columns=d["columns"] if t == "rows_per_column" else "")
 
 
@@ -899,7 +945,7 @@ def remark(r, lang):
     if r.test == "wrong_answers" and d["sees"] != "well":
         return ui["blind" if d["sees"] == "nothing" else "dim"]
     if r.test == "wrong_answers" and d["at"]:
-        return ui["doubts"].format(rows=", ".join(str(i) for i in d["at"][:4]))
+        return counted(ui, "doubts", len(d["at"]), lang).format(rows=", ".join(str(i) for i in d["at"][:4]))
     if r.test == "sorted_answers" and "cut" in d:
         return ui["sorted_fine"]
     if r.test in ("same_group", "time_order"):

@@ -2,6 +2,27 @@
 
 This project follows [semantic versioning](https://semver.org). While the version starts with 0, limits and wording may still change.
 
+## Unreleased
+
+Reading files
+
+- The table is found wherever it begins: below a title, below comments, below the `sep=;` line that Excel writes. What was left out is said in the report.
+- Files written by R with row names no longer have their columns shifted by one. Columns made with spaces are read, and so is text in single quotation marks.
+- A column of `$1,200` in a file with one column is no longer cut at the comma. Cells without a column name are never dropped without a word.
+- Zip files with one table in them, `.xlsm`, the largest sheet when the first one is only a cover.
+- In Python: whatever pandas can turn into a table, and lazy frames of polars.
+
+Safety
+
+- A file name with a line break in it could put code into the repair script. It cannot any more.
+- Characters that a terminal obeys, such as "clear the screen", are spelled out.
+
+Repairs
+
+- The same column name twice, tables with row names of their own, and cells that hold lists get code that works.
+- The report says that rows are counted from 0, and which line of the file that is.
+- Errors are one line that says what to do, not a traceback.
+
 ## 0.3.0 (2026-12-28)
 
 The first public release.

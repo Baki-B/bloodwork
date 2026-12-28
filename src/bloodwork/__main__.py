@@ -4,9 +4,11 @@ import sys
 from pathlib import Path
 
 from . import __version__, ask, check
+from .files import stem
+from .words import visible
 
 
-def main(argv=None):
+def options():
     p = argparse.ArgumentParser(
         prog="bloodwork", description="A blood test for datasets: what is out of range, why it matters, how to fix it."
     )
@@ -24,10 +26,10 @@ def main(argv=None):
     p.add_argument("--json", action="store_true", help="print the results as JSON")
     p.add_argument("--strict", action="store_true", help="exit with 1 when a result is critical")
     p.add_argument("--version", action="version", version=f"bloodwork {__version__}")
-    a = p.parse_args(argv)
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
+    return p
+
+
+def run(a, p):
     if a.demo:
         from .demo import TARGET, table
 
@@ -40,28 +42,51 @@ def main(argv=None):
     for wanted, ending in ((a.html, ".html"), (a.repair, ".py")):
         if wanted and not wanted.endswith(ending):  # "--repair data.csv" must never overwrite the data
             p.error(f"{wanted} does not end in {ending}")
-    try:
-        if a.ask:
-            print(ask(a.file, a.target, a.lang), end="")
-            return 0
-        report = check(a.file, a.target, a.test, a.lang, a.notes)
-    except FileNotFoundError as e:
-        p.exit(2, f"bloodwork: no such file: {e.filename}\n")
-    except IsADirectoryError as e:
-        p.exit(2, f"bloodwork: {e.filename} is a folder\n")
-    except (KeyError, ValueError, ImportError, UnicodeError) as e:
-        p.exit(2, f"bloodwork: {e.args[0] if e.args else e}\n")
+    if a.ask:
+        print(ask(a.file, a.target, a.lang), end="")
+        return 0
+    report = check(a.file, a.target, a.test, a.lang, a.notes)
     if a.json:
         print(report.json())
     else:
         print(report.text(color=sys.stdout.isatty() and "NO_COLOR" not in os.environ))
-    stem = Path(a.file).name.split(".")[0]
-    for wanted, name, make in ((a.html, f"{stem}.bloodwork.html", report.html), (a.repair, f"{stem}.repair.py", report.script)):
+    name = stem(Path(a.file).name)
+    for wanted, usual, make in ((a.html, f"{name}.bloodwork.html", report.html), (a.repair, f"{name}.repair.py", report.script)):
         if wanted is not None:
-            out = Path(wanted or name)
+            out = Path(wanted or usual)
             out.write_text(make(), encoding="utf-8")
             print(out, file=sys.stderr)
     return 1 if a.strict and report.critical else 0
+
+
+def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    p = options()
+    a = p.parse_args(argv)
+    try:
+        code = run(a, p)
+        sys.stdout.flush()
+        return code
+    except BrokenPipeError:  # "| head" has seen enough
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 0
+    except KeyboardInterrupt:
+        return 130
+    except FileNotFoundError as e:
+        why = f"no such file: {e.filename}"
+    except IsADirectoryError as e:
+        why = f"{e.filename} is a folder"
+    except PermissionError as e:
+        why = f"{e.filename} cannot be opened. Is it open in another program, or not yours to read?"
+    except OSError as e:
+        why = f"{e.filename}: {e.strerror}" if e.filename else str(e)
+    except MemoryError:
+        why = "the table is too large for the memory of this computer. Try a part of it"
+    except (KeyError, ValueError, ImportError) as e:
+        why = str(e.args[0] if e.args else e)
+    p.exit(2, visible(f"bloodwork: {why}\n"))
 
 
 if __name__ == "__main__":

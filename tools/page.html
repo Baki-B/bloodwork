@@ -74,7 +74,7 @@ footer a{color:inherit} footer p+p{padding-top:6px} footer{color:var(--soft);fon
   <label><span data-t="notes"></span><textarea id="notes" spellcheck="false" placeholder='{"age": {"known": "before", "lowest": 0, "highest": 120, "means": "…"}}'></textarea></label>
   <div class="buttons"><button type="button" id="learn" data-t="learn"></button></div>
 </section>
-<iframe id="paper" title="bloodwork"></iframe>
+<iframe id="paper" title="bloodwork" sandbox="allow-same-origin"></iframe>
 <footer><p><span data-t="own"></span> <code>pip install git+https://github.com/Baki-B/bloodwork</code></p><p><a href="https://github.com/Baki-B/bloodwork">github.com/Baki-B/bloodwork</a></p></footer>
 </main>
 <script type="application/json" id="package">/*PACKAGE*/</script>
@@ -83,7 +83,8 @@ import json, os, sys, warnings
 warnings.simplefilter("ignore")
 sys.path.insert(0, "/app")
 import bloodwork
-from bloodwork.sample import Sample, read
+from bloodwork.files import read, stem
+from bloodwork.sample import Sample
 samples, last = {}, None
 
 def look(path, name):
@@ -125,7 +126,7 @@ def test(target, lang, notes):
 
 def show(lang):
     last.lang, last.in_page = lang, True
-    return json.dumps({"html": last.html(), "script": last.script(), "target": last.target, "name": last.sample.name, "question": last.question()})
+    return json.dumps({"html": last.html(), "script": last.script(), "target": last.target, "name": last.sample.name, "stem": stem(last.sample.name), "question": last.question()})
 </script>
 <script type="text/plain" id="worker">
 self.importScripts = undefined;           // the library asks for a module worker, and those do not start from a page on the disk. It does not need one.
@@ -144,7 +145,7 @@ const ready = (async () => {
   py.runPython(python);
   return py;
 })();
-const extra = { xlsx: "openpyxl", xls: "xlrd", parquet: "pyarrow", pq: "pyarrow" };
+const extra = { xlsx: "openpyxl", xlsm: "openpyxl", xls: "xlrd", parquet: "pyarrow", pq: "pyarrow" };
 let folders = 0;
 
 async function answer(m) {
@@ -246,13 +247,12 @@ function save(name, text, type) {
   a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-const stem = () => now.name.split(".")[0];
 $("file").onchange = e => { if (e.target.files[0]) take({ file: e.target.files[0], slot: "a" }); e.target.value = ""; };
 $("other").onchange = e => { if (e.target.files[0]) take({ file: e.target.files[0], slot: "b" }); e.target.value = ""; };
 $("demo").onclick = () => take({ demo: true });
 $("target").onchange = e => { $("wrong").textContent = ""; at("testing"); run(e.target.value); };
-$("report").onclick = () => save(stem() + ".bloodwork.html", now.html, "text/html");
-$("script").onclick = () => save(stem() + ".repair.py", now.script, "text/x-python");
+$("report").onclick = () => save(now.stem + ".bloodwork.html", now.html, "text/html");
+$("script").onclick = () => save(now.stem + ".repair.py", now.script, "text/x-python");
 $("teach").onclick = () => $("teach").setAttribute("aria-expanded", $("lesson").classList.toggle("open"));
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText($("question").value); } catch { $("question").select(); document.execCommand("copy"); }

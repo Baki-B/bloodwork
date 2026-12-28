@@ -14,7 +14,7 @@ import pandas as pd
 from corpus import DATA, load
 
 import bloodwork
-from bloodwork.sample import read
+from bloodwork.files import read
 
 warnings.simplefilter("ignore")
 FAMOUS = {
