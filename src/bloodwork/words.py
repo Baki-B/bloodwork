@@ -332,6 +332,7 @@ SAY = {
         "stray_low": "{c} goes down to {v}, the next value is {m}",
         "scale_low": "{k} of {n} values in {c} look like the others divided by {f}. Are there two units in it?",
         "scale_high": "{k} of {n} values in {c} look like the others multiplied by {f}. Are there two units in it?",
+        "scale_where": "All of them have {v} in {o}.",
         "scale_why": "An average over two units means nothing, and a model takes the gap for a real difference.",
         "stray_rows": "({k} rows)",
         "cap_top": "{c}: {k} rows have exactly {v}, the highest value",
@@ -448,6 +449,7 @@ SAY = {
         "stray_low": "{c} en az {v}, bir sonraki değer {m}",
         "scale_low": "{c} sütunundaki {n} değerin {k} tanesi, ötekilerin {f} ile bölünmüş hâline benziyor. Tek sütunda iki birim mi var?",
         "scale_high": "{c} sütunundaki {n} değerin {k} tanesi, ötekilerin {f} ile çarpılmış hâline benziyor. Tek sütunda iki birim mi var?",
+        "scale_where": "Hepsinin {o} değeri {v}.",
         "scale_why": "İki birimin ortalaması hiçbir şey anlatmaz, model de farkı hastalıktan ya da indirimden sanır.",
         "stray_rows": "({k} satır)",
         "cap_top": "{c}: {k} satırda tam {v}, yani en yüksek değer",
@@ -816,7 +818,9 @@ def _tell(r, lang, target):
             for f in d["columns"]
         ]
         scales = [
-            say["scale_low" if f[3] else "scale_high"].format(c=f[0], k=n(f[1]), n=n(f[6]), f=v(float(f"{f[2]:.3g}"))) for f in d["scales"]
+            say["scale_low" if f[3] else "scale_high"].format(c=f[0], k=n(f[1]), n=n(f[6]), f=v(float(f"{f[2]:.3g}")))
+            + (" " + say["scale_where"].format(o=f[7][0], v=q(f[7][1])) if f[7] else "")
+            for f in d["scales"]
         ]
         return " ".join([*scales, *([some(out) + "."] if out else [])])
     if t == "capped_values":

@@ -242,7 +242,7 @@ def code(r, sample, target=None, gone=None, converted=False):
     if t == "stray_values":
         out = [
             f"df.loc[df[{c!r}] {'<' if low else '>'} {float(f'{edge:.3g}'):g}, {c!r}] {'*' if low else '/'}= {factor:g}"
-            for c, _, factor, low, edge, _, _ in d["scales"]
+            for c, _, factor, low, edge, *_ in d["scales"]
         ]
         rows = sorted({i for f in d["columns"][:4] for i in f[4][:4]})
         return "\n".join(out + ([look(rows, [f[0] for f in d["columns"][:4]])] if rows else []))

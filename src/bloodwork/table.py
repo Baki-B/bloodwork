@@ -526,9 +526,27 @@ def _too_wide(gap, steps):
 FACTORS = np.array([18.016, 38.67, 88.42, 10, 12, 24, 25.4, 28.35, 30.48, 453.6, 60, 100, 1000, 3600, 1e6])
 
 
+UNIT = {
+    "unit",
+    "units",
+    "uom",
+    "measure",
+    "metric",
+    "parameter",
+    "param",
+    "indicator",
+    "variable",
+    "currency",
+    "birim",
+    "einheit",
+    "unidad",
+}
+
+
 def _scale(s, c):
     """Do some of the values look like the others in another unit? A gap parts the two groups, and beyond it the same distribution
-    comes again. Returns [name, how many, factor, are they the smaller ones, a value in the gap, rows] or None."""
+    comes again. Returns None or [name, how many, factor, are they the smaller ones, a value in the gap, rows, of how many, the group
+    that all of them belong to, such as one hospital]."""
     ok = np.isfinite(c.values) & ~c.disguised & (c.values != 0)
     at = np.flatnonzero(ok)[np.argsort(c.values[ok])]
     if len(at) < 20 or c.values[at[0]] < 0:
@@ -546,6 +564,8 @@ def _scale(s, c):
     f = FACTORS[np.abs(np.log(FACTORS) - move).argmin()]
     if abs(np.log(f) - move) > 0.1 or gap[i - 1] < 0.2 * np.log(f):
         return None
+    if f in FACTORS[:3] and (v := c.values[at[:i]]).tolist() == np.round(v).tolist():  # mmol/l are written with a decimal point
+        return None
     points, up = np.sort(np.r_[a + np.log(f), b]), lambda v, w: np.interp(points, v, np.cumsum(w) / w.sum(), left=0)
     apart, few = np.abs(up(a + np.log(f), ka) - up(b, kb)).max(), 1 / ka.sum() + 1 / kb.sum()
     if apart > min(0.35, max(0.1, 1.4 * np.sqrt(few))):
@@ -554,12 +574,35 @@ def _scale(s, c):
     mark, there = np.zeros(c.distinct, bool), np.append(ok, False)[c.codes]
     mark[at[:i] if small else at[i:]] = True
     rows = np.append(mark, False)[c.codes]
-    for o in s.columns:  # another column tells the two groups apart, such as one with the unit in it: then it is no secret
+    where = None
+    for o in s.columns:
         if o is not c and 2 <= o.distinct <= 60:
             in_, all_ = (np.bincount(o.codes[w] + 1, minlength=o.distinct + 1) for w in (rows, there))
-            if np.minimum(in_, all_ - in_).sum() <= 0.15 * rows.sum():
+            same = np.minimum(in_, all_ - in_).sum() <= 0.15 * rows.sum()  # this column tells the two groups apart
+            if same and (n < 500 or UNIT & set(words(o.name))):  # coincidence, or no secret: the unit stands next to it
                 return None
-    return [c.name, int(rows.sum()), float(f), bool(small), float(np.exp((x[i - 1] + x[i]) / 2)), c.rows_with(mark), int(n)]
+            k = int(in_.argmax())
+            if k and in_[k] == rows.sum() and all_[k] <= 0.5 * n and (where is None or same):
+                where = [o.name, str(o.text(k - 1))]
+    return [c.name, int(rows.sum()), float(f), bool(small), float(np.exp((x[i - 1] + x[i]) / 2)), c.rows_with(mark), int(n), where]
+
+
+def _slips(s, c, mark, following, up):
+    """These values without those of whole groups, such as all years of China and India, which are large and no slips. When a group has
+    only one value, as a person has one birthday in all of his rows, it may be a slip that was copied. Returns the values that are left
+    and the next one."""
+    rows, there = np.append(mark, False)[c.codes], c.codes >= 0
+    for o in s.columns:
+        if o is c or o.is_number and not is_naming(o.name) or not 2 <= o.distinct <= s.n / 3:
+            continue
+        in_, all_ = (np.bincount(o.codes[w] + 1, minlength=o.distinct + 1)[1:] for w in (rows, there))
+        whole = (in_ >= 3) & (in_ >= 0.9 * all_)
+        large = rows & np.append(whole, False)[o.codes]
+        known = c.values[np.unique(c.codes[large])]
+        if whole.any() and len(known) >= 2 * whole.sum():
+            end = known.max() if up else known.min()
+            return mark & (np.abs(c.values - end) > np.ptp(known)) & ((c.values > end) == up), end
+    return mark, following
 
 
 def stray_values(s):
@@ -579,22 +622,17 @@ def stray_values(s):
             continue
         most = max(3, int(0.025 * k.sum()))
         high, low = _tail(v, k, most), _tail(-v[::-1], k[::-1], most)
-        for m, picked, following in ((high, at[len(at) - high :][::-1], v[len(v) - high - 1]), (low, at[:low], v[min(low, len(v) - 1)])):
+        ends = (high, at[len(at) - high :][::-1], v[len(v) - high - 1]), (low, at[:low], v[min(low, len(v) - 1)])
+        for up, (m, picked, following) in zip((True, False), ends):
             if m == 1 and c.values[picked[0]] == 0 and c.counts[picked[0]] > 1:
                 continue  # several zeros are a matter for zero_blanks
             if m:
                 mark = np.zeros(c.distinct, bool)
                 mark[picked] = True
-                found.append(
-                    [
-                        c.name,
-                        int(c.counts[picked].sum()),
-                        float(c.values[picked[0]]),
-                        float(following),
-                        c.rows_with(mark),
-                        c.text(picked[0]),
-                    ]
-                )
+                mark, following = _slips(s, c, mark, following, up)
+                if mark.any():
+                    k = int(c.counts[mark].sum())
+                    found.append([c.name, k, float(c.values[picked[0]]), float(following), c.rows_with(mark), c.text(picked[0])])
     found.sort(key=lambda f: -abs(f[2] - f[3]) / (abs(f[3]) or 1))
     return sum(f[1] for f in found + scales), {"columns": found, "scales": scales}
 

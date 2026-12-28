@@ -5,6 +5,7 @@ Nobody has to write them down. A rule counts when nearly every row keeps it, and
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -14,6 +15,7 @@ from .names import is_naming, words
 MOST = 40  # columns that are compared with each other
 SOME = 600  # rows that are enough to suspect a sum or a product. All rows are asked before it counts
 MANY = 20_000  # the same for a column that decides another
+CLOCK = re.compile(r"\d{1,4}:\d\d(:\d\d([.,]\d+)?)?(\s*[ap]\.?m\.?)?", re.IGNORECASE)
 LESS = [
     ("min", "max"),
     ("minimum", "maximum"),
@@ -414,7 +416,7 @@ def _decides(s):
         return c.is_number and is_naming(c.name) and c.counts[c.values == np.round(c.values)].sum() >= 0.9 * c.filled
 
     cols = [c for c in s.columns if 2 <= c.distinct <= 0.7 * s.n and not c.is_label]
-    left = [c for c in cols if not c.dates and (not c.is_number or coded(c))][:MOST]
+    left = [c for c in cols if not c.dates and (coded(c) if c.is_number else not _clock(c))][:MOST]
     right = [c for c in cols if not c.is_number or c.distinct <= 20 or coded(c)][:MOST]
     every = np.arange(s.n)
     some = every if s.n <= MANY else np.sort(np.random.default_rng(0).choice(s.n, MANY, replace=False))
@@ -439,6 +441,11 @@ def _decides(s):
             seen |= {(key, c) for c in r.columns[1:]}
             out.append(r)
     return out
+
+
+def _clock(c):
+    """17:11:40 or 9:45 pm. Two things that happen at the same second need not have more in common."""
+    return np.mean([bool(CLOCK.fullmatch(str(t).strip())) for t in c.texts[:: max(1, c.distinct // 50)]]) >= 0.9
 
 
 def _disagree(a, b, pick):

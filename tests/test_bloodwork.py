@@ -1339,6 +1339,46 @@ def test_files_that_were_put_together(tmp_path, monkeypatch):
     assert len(space["df"]) == N and pd.api.types.is_numeric_dtype(space["df"]["age"]) and space["df"]["pay"].sum() == d["pay"].sum()
 
 
+def test_all_years_of_a_large_country_are_no_slips():
+    r = np.random.default_rng(4)
+    size = np.exp(r.normal(1.5, 1, 120)).clip(0.1, 40)
+    size[:2] = 900, 1000
+    d = pd.DataFrame({"land": np.repeat([f"land {i}" for i in range(120)], 20), "year": np.tile(range(2000, 2020), 120)})
+    d["people"] = (np.repeat(size, 20) * 1.01 ** (d["year"] - 2000)).round(3)
+    assert not check(d)["stray_values"].level
+    slip = d.assign(people=d["people"].mask(d.index == 777, 5000.0))
+    assert check(slip)["stray_values"].details["columns"][0][:4] == ["people", 1, 5000.0, d["people"].max()]
+    assert not check(d.assign(people=d["people"].mask(d.index == 777, 1300.0)))["stray_values"].level
+    once = d.assign(people=np.repeat(size, 20))  # one value in all rows of a group may be a slip that was copied
+    assert check(once)["stray_values"].details["columns"][0][:3] == ["people", 40, 1000.0]
+
+
+def test_one_hospital_measures_in_another_unit():
+    r = np.random.default_rng(6)
+    d = pd.DataFrame({"glucose": np.exp(r.normal(4.6, 0.25, 1500)).round(1), "place": r.choice([f"clinic {x}" for x in "ABCDEFGH"], 1500)})
+    d.loc[d["place"] == "clinic C", "glucose"] = (d["glucose"] / 18.016).round(1)
+    said = " ".join(check(d).text().split())
+    assert "in glucose look like the others divided by 18. Are there two units in it? All of them have “clinic C” in place." in said
+    d["unit"] = np.where(d["place"] == "clinic C", "mmol/l", "mg/dl")  # then everybody knows
+    assert not check(d)["stray_values"].level
+
+
+def test_a_time_of_day_decides_nothing():
+    r = np.random.default_rng(5)
+    at = r.integers(0, 40, 900)
+    d = pd.DataFrame(
+        {
+            "end": [f"17:{10 + x // 6}:{x % 6}0" for x in at],
+            "state": [["NM", "AZ", "TX", "UT"][x // 10] for x in at],
+            "x": r.normal(size=900),
+        }
+    )
+    d.loc[[3, 9], "state"] = "CA"
+    assert not check(d)["broken_rules"].level
+    d["end"] = [f"zone {x}" for x in at]
+    assert check(d)["broken_rules"].level
+
+
 def test_a_file_of_words_without_names(tmp_path):
     r = np.random.default_rng(3)
     d = pd.DataFrame(
