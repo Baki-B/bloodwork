@@ -194,7 +194,9 @@ class Column:
         for i in np.flatnonzero(~np.isfinite(self.values)):
             t = self.texts[i].strip()
             self.disguised[i] = not t or t in BLANK or t.casefold() in DISGUISED or t.casefold().strip("()[]") in DISGUISED
-        if self.distinct > 0.3 * self.filled:  # among thousands of songs one may well be called "Empty" or "?", and Nan is a province
+        some = self.texts[:: max(1, self.distinct // 200)][:200]
+        titles = self.distinct > 0.3 * self.filled and sum(bool(re.search(r"[^\W\d_]{3}", t)) for t in some) >= 0.7 * len(some)
+        if titles:  # among thousands of songs one may well be called "Empty" or "?", and Nan is a province
             for i in np.flatnonzero(self.disguised & (self.counts <= max(1, 0.0005 * self.filled))):
                 t = self.texts[i].strip()
                 self.disguised[i] = t.casefold() not in ("missing", "blank", "empty", "unk", "?") and t not in (

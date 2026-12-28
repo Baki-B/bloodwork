@@ -1324,6 +1324,8 @@ def test_songs_may_be_called_empty():
     songs = [f"Song {i % 700}" for i in range(2000)] + ["Empty", "?", "unknown", "n/a"]
     c = check(pd.DataFrame({"song": songs, "n": range(2004)})).sample.by_name["song"]
     assert set(c.texts[c.disguised]) == {"unknown", "n/a"}
+    for column in ([f"{x}.5" for x in range(99)], [f"${x},000" for x in range(1, 100)], [f"2024-01-{x % 28 + 1:02}" for x in range(99)]):
+        assert check(pd.DataFrame({"x": [*column, "?"]})).sample.columns[0].disguised.sum() == 1  # nothing is called "?" here
 
 
 def test_the_example_shows_where_the_letters_are_broken():
