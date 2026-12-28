@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import re
-import unicodedata
 
 import numpy as np
 import pandas as pd
 
+from .letters import unbreak
 from .meaning import impossible_values
 from .personal import EMAIL, kind_of
 from .rules import broken_rules
@@ -359,21 +359,6 @@ def _next_to(a, b):
     return a in KEYS and b in KEYS and (KEYS[a][0] - KEYS[b][0]) ** 2 + (KEYS[a][1] - KEYS[b][1]) ** 2 < 1.7
 
 
-def unbreak(text):
-    """GÃ¼ney is Güney that was read with the wrong alphabet, sometimes twice. Returns the repaired text, or None when nothing is broken."""
-    now = text
-    for _ in range(3):
-        try:
-            raw = b"".join(ch.encode("cp1252") if ch not in "\x81\x8d\x8f\x90\x9d" else ch.encode("latin-1") for ch in now)
-            fixed = raw.decode("utf-8")
-        except UnicodeError:
-            break
-        if fixed == now or any(unicodedata.category(ch)[0] in "MC" for ch in fixed if ch not in now):  # POSPÍŠIL is a proper name
-            break
-        now = fixed
-    return now if now != text else None
-
-
 def broken_letters(s):
     found = []
     for c in s.columns:
@@ -381,9 +366,10 @@ def broken_letters(s):
             continue
         hit, k = [], 0
         for i, t in enumerate(c.texts):
-            if not t.isascii() and ("\ufffd" in t or unbreak(t)):
+            fixed = t if t.isascii() else unbreak(t)
+            if fixed != t or "\ufffd" in t:
                 k += int(c.counts[i])
-                hit.append((int(c.counts[i]), t, unbreak(t)))
+                hit.append((int(c.counts[i]), t, fixed if fixed != t else None))
         if hit:
             hit.sort(key=lambda h: (h[2] is None, -h[0]))
             found.append([c.name, hit[0][1], hit[0][2], k])

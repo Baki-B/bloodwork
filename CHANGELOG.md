@@ -17,7 +17,8 @@ Safety
 - A file name with a line break in it could put code into the repair script. It cannot any more.
 - Characters that a terminal obeys, such as "clear the screen", are spelled out.
 
-- Files that are not UTF-8 are recognised by their letters: Russian, Greek, Hebrew, Arabic, Thai, Chinese, Japanese, Korean and Central European ones, not only Western and Turkish.
+- Files that are not UTF-8 are recognised by their letters: Russian, Greek, Hebrew, Arabic, Thai, Chinese, Japanese, Korean and Central European ones, not only Western and Turkish. So
+  are files from an old Mac. A few broken bytes in a UTF-8 file no longer spoil all other letters.
 
 Fewer false alarms
 
@@ -28,6 +29,7 @@ Fewer false alarms
 New
 
 - `M` and `F` next to `Male` and `Female`, `Y` and `N` next to `Yes` and `No`.
+- Letters that were broken on a Mac: `don‚Äôt`, `don‰Ûªt` and `BeyoncÌ©` are found and repaired, not only `donâ€™t`.
 - Dashes of every length and marks in brackets, such as `(-)`, count as blanks.
 - A negative price or number of pieces may be a refund or a return: the code shows these rows and no longer removes the values.
 

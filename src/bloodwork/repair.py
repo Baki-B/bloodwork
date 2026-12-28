@@ -2,25 +2,16 @@
 
 from __future__ import annotations
 
+from inspect import getsource
+
 import numpy as np
 
 from .files import stem
+from .letters import unbreak
 from .meaning import outside
 from .personal import EMAIL
 from .words import visible
 
-UNBREAK = """def unbreak(text):
-    for _ in range(3):
-        try:
-            raw = b"".join(x.encode("latin-1" if x in "\\x81\\x8d\\x8f\\x90\\x9d" else "cp1252") for x in text)
-            fixed = raw.decode("utf-8")
-        except (UnicodeError, TypeError):
-            break
-        if fixed == text or any(unicodedata.category(x)[0] in "MC" for x in fixed if x not in text):
-            break
-        text = fixed
-    return text
-"""
 # The order in which the steps make sense: first what is a value at all, then how it is written, then rows, then columns
 ORDER = [
     "disguised_blanks",
@@ -207,7 +198,7 @@ def code(r, sample, target=None, gone=None, converted=False):
         return "\n".join(out)
     if t == "broken_letters":
         names = [f[0] for f in d["columns"] if f[2]]
-        return "import unicodedata\n\n" + UNBREAK + "\n" + _each(names, "COLUMN = COLUMN.map(unbreak)") if names else ""
+        return f"import unicodedata\n\n\n{getsource(unbreak)}\n\n{_each(names, 'COLUMN = COLUMN.map(unbreak)')}" if names else ""
     if t == "untidy_names":
         return "df.columns = [' '.join(c.split()) for c in df.columns]"
     if t == "stray_values":

@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .letters import unbreak
 from .sample import BLANK, DISGUISED, Sample
 
 LOOK = 1 << 18  # bytes that are enough to find out how a file is written
@@ -202,6 +203,31 @@ def _alone(text):
     return 1 - touching / len(at), [text[i] for i in at]
 
 
+def _utf8(raw):
+    """Is it UTF-8? Returns "strict", "replace" when only a few bytes in it are broken, or None."""
+    try:
+        raw.decode("utf-8")
+        return "strict"
+    except UnicodeDecodeError as e:
+        if len(raw) >= LOOK and e.start >= len(raw) - 3:  # cut off in the middle of a letter
+            return "strict"
+    text = raw.decode("utf-8", "replace")
+    bad = text.count("\ufffd")
+    return "replace" if sum(x > "\x7f" for x in text) - bad >= 5 * bad else None
+
+
+def _of_a_mac(raw):
+    """RodrÕguez is Rodr’guez when an old Mac has written it: capitals and signs do not stand behind a small letter."""
+
+    def odd(enc):
+        parts = {unbreak(x) for x in re.findall(r'[^ \t\r\n,;"]*[^\x00-\x7f][^ \t\r\n,;"]*', raw.decode(enc, "replace"))}
+        behind = [re.findall(r"(?<=[a-z0-9])[^\x00-\x7f]", x) for x in parts]
+        return sum(any(b.isupper() or not b.isalnum() and b not in "’–—\xad\xa0€£¥°™®©‰" for b in x) for x in behind)
+
+    windows = odd("cp1252")
+    return windows > 0 and odd("mac_roman") < 0.3 * windows
+
+
 def _by_letters(raw):
     """The encoding in which the text makes most sense, when it is not written in Latin letters."""
     raw = raw[: raw.rfind(b"\n") + 1] or raw
@@ -234,18 +260,16 @@ def _latin(raw):
     return "cp1254" if turkish else "cp1252"
 
 
-def _encodings(raw: bytes):
-    """What to try, the most likely one first."""
+def encodings(raw: bytes):
+    """What to try, the most likely one first: [(encoding, what to do about broken bytes)]."""
     if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        return ["utf-16"]
+        return [("utf-16", "strict")]
     for start, name in ((1, "utf-16-le"), (0, "utf-16-be")):  # the same without the mark at the beginning
         if len(raw) > 3 and raw[start:2000:2].count(0) > 0.8 * len(raw[start:2000:2]):
-            return [name]
-    try:
-        raw.decode("utf-8", "strict" if len(raw) < LOOK else "ignore")
-    except UnicodeDecodeError:
-        return [*filter(None, [_by_letters(raw)]), _latin(raw), "latin-1"]
-    return ["utf-8", _latin(raw), "latin-1"]
+            return [(name, "strict")]
+    how = _utf8(raw)
+    first = [("utf-8", how)] if how else [(x, "strict") for x in (_by_letters(raw) or ("mac_roman" if _of_a_mac(raw) else None),) if x]
+    return [*first, (_latin(raw), "strict"), ("latin-1", "strict")]
 
 
 # ---------- reading ----------
@@ -277,39 +301,49 @@ def _read_text(path, opener, name):
         raw = f.read(LOOK)
     if not raw.strip():
         raise ValueError(f"{path.name} is empty")
-    encodings = _encodings(raw)
-    if b"\0" in raw and not encodings[0].startswith("utf-16"):
+    tries = encodings(raw)
+    if b"\0" in raw and not tries[0][0].startswith("utf-16"):
         raise ValueError(f"{path.name} is not a table in text form. What can be read: {TABLES}, and in Python every DataFrame")
-    for i, enc in enumerate(encodings):
+    try:
+        return _read_as(path, opener, name, raw, *tries[0])
+    except UnicodeDecodeError:  # the first strange letter comes late in the file
+        with opener(path, "rb") as f:
+            tries = encodings(f.read())
+    for i, (enc, errors) in enumerate(tries):
         try:
-            head = raw.decode(enc, errors="strict" if len(raw) < LOOK else "ignore").removeprefix("\ufeff")
-            told = layout(head, name) | ({"encoding": enc} if enc != "utf-8" else {})
-            broken = 0
-            try:
-                with warnings.catch_warnings():  # pandas cuts off cells for which there is no name, and only warns
-                    warnings.simplefilter("error" if _would_lose(head, told) else "ignore", pd.errors.ParserWarning)
-                    frame = pd.read_csv(path, low_memory=False, dtype=str, keep_default_na=False, index_col=False, **told)
-            except (pd.errors.ParserError, pd.errors.ParserWarning):
-                with opener(path, "rt", encoding=enc, newline="") as f:
-                    frame, broken = _uneven(f, told)
-                if broken > len(frame):
-                    raise ValueError(
-                        f"{path.name} does not look like a table: {broken} of {len(frame) + broken} rows have more cells than the first one"
-                    ) from None
-                told["on_bad_lines"] = "skip"
-            return Sample(frame, path.name, raw=True, path=path, reader="read_csv", told=told, broken=broken)
+            return _read_as(path, opener, name, raw, enc, errors)
         except UnicodeDecodeError:
-            if i == len(encodings) - 1:
+            if i == len(tries) - 1:
                 raise
+
+
+def _read_as(path, opener, name, raw, enc, errors):
+    head = raw.decode(enc, "ignore").removeprefix("\ufeff")
+    told = layout(head, name)
+    told |= {k: v for k, v, usual in (("encoding", enc, "utf-8"), ("encoding_errors", errors, "strict")) if v != usual}
+    broken = 0
+    try:
+        with warnings.catch_warnings():  # pandas cuts off cells for which there is no name, and only warns
+            warnings.simplefilter("error" if _would_lose(head, told) else "ignore", pd.errors.ParserWarning)
+            frame = pd.read_csv(path, low_memory=False, dtype=str, keep_default_na=False, index_col=False, **told)
+    except (pd.errors.ParserError, pd.errors.ParserWarning):
+        with opener(path, "rt", encoding=enc, errors=errors, newline="") as f:
+            frame, broken = _uneven(f, told)
+        if broken > len(frame):
+            raise ValueError(
+                f"{path.name} does not look like a table: {broken} of {len(frame) + broken} rows have more cells than the first one"
+            ) from None
+        told["on_bad_lines"] = "skip"
+    return Sample(frame, path.name, raw=True, path=path, reader="read_csv", told=told, broken=broken)
 
 
 def _read_json(path, opener, lines):
     """Without pandas, which turns "01234" into 1234 on the way. Many a .json holds one record per line."""
     with opener(path, "rb") as f:
         raw = f.read()
-    for enc in _encodings(raw[:LOOK]):
+    for enc, errors in encodings(raw):
         try:
-            text = raw.decode(enc).removeprefix("\ufeff")
+            text = raw.decode(enc, errors).removeprefix("\ufeff")
             break
         except UnicodeDecodeError:
             continue

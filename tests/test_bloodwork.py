@@ -3,7 +3,6 @@
 import json
 import subprocess
 import sys
-import unicodedata
 import warnings
 from pathlib import Path
 
@@ -16,10 +15,10 @@ from bloodwork.__main__ import main
 from bloodwork.demo import TARGET, table
 from bloodwork.files import layout, stem
 from bloodwork.judge import PANELS, WEIGHT, reference
+from bloodwork.letters import unbreak
 from bloodwork.names import words as words_of
-from bloodwork.repair import UNBREAK, code, reading
+from bloodwork.repair import code, reading
 from bloodwork.sample import Sample
-from bloodwork.table import unbreak
 from bloodwork.words import NAMES, READ, SAY, UI, WHY, tell
 
 N = 1000
@@ -1079,25 +1078,22 @@ def test_same_result_every_time_and_in_any_order():
     assert {k: v[0] for k, v in a.items()} == b
 
 
-def test_unbreak():
-    assert [unbreak(t) for t in ("GÃ¼ney", "MuÄŸla", "LumiÃƒÂ©re", "Güney", "POSPÍŠIL", "plain")] == [
-        "Güney",
-        "Muğla",
-        "Lumiére",
-        None,
-        None,
-        None,
-    ]
-    space = {"unicodedata": unicodedata}
-    exec(UNBREAK, space)  # the code in the report does the same as the test itself
-    for word in ("Güney", "İstanbul", "Áron", "Łódź", "POSPÍŠIL", "東京", "naïve “quote”", "plain", "½"):
-        for text in (
-            word,
-            word.encode().decode("latin-1"),
-            "".join(bytes([b]).decode("cp1252", "ignore") or chr(b) for b in word.encode()),
-        ):
-            assert space["unbreak"](text) == (unbreak(text) or text)
-    assert space["unbreak"](3.5) == 3.5
+BROKEN = {
+    "GÃ¼ney": "Güney",
+    "MuÄŸla": "Muğla",
+    "LumiÃƒÂ©re": "Lumiére",
+    "donâ€™t": "don’t",
+    "don‚Äôt": "don’t",
+    "don‰Ûªt": "don’t",
+    "BeyoncÌ©": "Beyoncé",
+    "Soci√©t√© Bic": "Société Bic",
+    "SociâˆšÂ©tâˆšÂ© Bic": "Société Bic",
+}
+
+
+@pytest.mark.parametrize("text", [*BROKEN, "Güney", "POSPÍŠIL", "plain", "naïve “quote”", "東京", "½ × 3 √2", "Łódź", 3.5, None])
+def test_letters_read_wrongly(text):
+    assert unbreak(text) == BROKEN.get(text, text)
 
 
 def test_everything_is_there_in_both_languages():
@@ -1155,6 +1151,7 @@ def test_files_as_people_have_them(name, tmp_path, monkeypatch):
 WRITTEN_IN = {
     "cp1252": "Name,Stadt\nJörg Müller,Köln\nBärbel Groß,Nürnberg\nHélène Lefèvre,Orléans\n",
     "cp1254": "ad,şehir\nAyşe Yılmaz,İstanbul\nÇağrı Öztürk,Iğdır\nBüşra Şahin,Muğla\n",
+    "mac_roman": "name,said\nPenélope,I don’t know\nChloë,that’s it\nVélez,naïve\nSkarsgård,“yes”\n",
     "cp1250": "imię,miasto\nMałgorzata,Łódź\nWładysław,Wrocław\nGrażyna,Białystok\nPaweł,Częstochowa\n",
     "cp1251": "имя;город\nИван Петров;Москва\nАнна Смирнова;Санкт-Петербург\nОльга Кузнецова;Новосибирск\n",
     "cp1253": "όνομα;πόλη\nΓιώργος Παπαδόπουλος;Αθήνα\nΜαρία Νικολάου;Θεσσαλονίκη\n",
@@ -1175,6 +1172,26 @@ def test_letters_of_the_world(encoding, tmp_path, monkeypatch):
     space = {"pd": pd}
     exec(reading(check("t.csv").sample), space)
     assert space["df"].iloc[0, 0] == text.splitlines()[1].split(";" if ";" in text else ",")[0]
+
+
+def test_a_few_broken_bytes(tmp_path, monkeypatch):
+    """The rest of the letters stay right, and the broken ones are said to be lost."""
+    monkeypatch.chdir(tmp_path)
+    names = ["Jörg", "Zoë", "Łukasz", "Ayşe", "José", "Søren"] * 5
+    Path("t.csv").write_bytes(("name,n\n" + "".join(f"{x},{i}\n" for i, x in enumerate(names))).encode() + b"Ren\xe9,7\n")
+    report = check("t.csv")
+    assert report.sample.told == {"encoding_errors": "replace"} and "lost letters for good" in report.text()
+    space = {"pd": pd}
+    exec(reading(report.sample), space)
+    assert list(space["df"]["name"][:6]) == names[:6]
+
+
+def test_strange_letters_late_in_a_large_file(tmp_path):
+    """What the file looks like is judged by its beginning, unless that turns out to be wrong."""
+    p = tmp_path / "t.csv"
+    p.write_bytes(b"name,n\n" + b"plain,1\n" * 40_000 + "Jörg,2\nBärbel,3\n".encode("cp1252"))
+    s = check(p).sample
+    assert s.told == {"encoding": "cp1252"} and s.n == 40_002
 
 
 def test_what_is_no_table(tmp_path):
