@@ -25,6 +25,13 @@ def options():
     p.add_argument("--repair", nargs="?", const="", metavar="FILE", help="write a Python script that repairs what was found")
     p.add_argument("--json", action="store_true", help="print the results as JSON")
     p.add_argument("--strict", action="store_true", help="exit with 1 when a result is critical")
+    p.add_argument(
+        "--ignore",
+        action="append",
+        default=[],
+        metavar="TEST",
+        help="a test whose result you accept, such as duplicate_rows. Can be repeated",
+    )
     p.add_argument("--version", action="version", version=f"bloodwork {__version__}")
     return p
 
@@ -45,7 +52,7 @@ def run(a, p):
     if a.ask:
         print(ask(a.file, a.target, a.lang), end="")
         return 0
-    report = check(a.file, a.target, a.test, a.lang, a.notes)
+    report = check(a.file, a.target, a.test, a.lang, a.notes, [x for names in a.ignore for x in names.split(",")])
     if a.json:
         print(report.json())
     else:

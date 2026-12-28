@@ -66,6 +66,7 @@ UI = {
         "drawn": "Date",
         "unusable": "Column {c} cannot be tested as an answer: too few rows, one value only, or too many classes.",
         "lookalikes": "may be look-alikes rather than copies",
+        "accepted": "accepted by you",
         "doubts": "worth a look: rows {rows}",
         "strongest": "strongest: {c}",
         "sorted_fine": "sorted, but it does no harm",
@@ -150,6 +151,7 @@ UI = {
         "drawn": "Tarih",
         "unusable": "{c} sütunu cevap olarak incelenemedi: satır az, tek değer var ya da sınıf sayısı çok fazla.",
         "lookalikes": "kopya değil, birbirine benzeyen satırlar olabilir",
+        "accepted": "senin onayınla geçildi",
         "doubts": "bakmaya değer satırlar: {rows}",
         "strongest": "en güçlüsü: {c}",
         "sorted_fine": "sıralı, ama zararı yok",
@@ -974,6 +976,8 @@ def remark(r, lang):
     ui, d = UI[lang], r.details
     if r.level:
         return ""
+    if r.accepted:
+        return ui["accepted"]
     if r.test in ("duplicate_rows", "shared_rows") and r.value:
         return ui["lookalikes"]
     if r.test == "answer_leak":

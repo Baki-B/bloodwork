@@ -117,6 +117,7 @@ bloodwork data.csv                               # the report in the terminal
 bloodwork data.csv -t label --repair             # also writes data.repair.py, one commented step per finding
 bloodwork train.csv --test test.csv -t price     # compares two files
 bloodwork data.csv -t label --strict             # exit code 1 when something is critical, for CI
+bloodwork data.csv --ignore duplicate_rows       # you have looked at this one, and it is fine
 bloodwork data.csv --json
 bloodwork data.csv --lang tr                     # Turkish
 ```

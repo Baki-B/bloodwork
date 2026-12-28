@@ -31,7 +31,7 @@ class Report:
     critical: list[Result]
     target: str | None
 
-    def __init__(self, sample: Sample, target=None, other: Sample | None = None, lang="en", notes=None):
+    def __init__(self, sample: Sample, target=None, other: Sample | None = None, lang="en", notes=None, ignore=()):
         self.sample, self.other, self.lang = sample, other, lang if lang in UI else "en"
         self.in_page = False
         self.unknown = take_notes(sample, notes)  # notes about columns that are not there
@@ -43,6 +43,9 @@ class Report:
         self.results = judge(
             {k: (float(v), plain(d)) for k, (v, d) in measure(sample, self.target if self.usable else None, other).items()}
         )
+        ignore = _tests(ignore)
+        for r in self.results:
+            r.accepted, r.level = r.level > 0 and r.test in ignore, 0 if r.test in ignore else r.level
         self.findings = findings(self.results)
         self.critical = [r for r in self.findings if r.level == CRITICAL]
 
@@ -153,6 +156,7 @@ class Report:
             r
             for r in rows
             if not r.level
+            and not r.accepted
             and r.test not in always
             and (not r.value or r.test in FOUND or r.test == "sorted_answers" and not remark(r, self.lang))
         ]
@@ -240,7 +244,8 @@ class Report:
                     "limit": r.limit,
                     "higher_than": r.below,
                     "found_in": r.found_in,
-                    "says": tell(r, self.lang, self.target) if r.level else None,
+                    "says": tell(r, self.lang, self.target) if r.level or r.accepted else None,
+                    **({"accepted": True} if r.accepted else {}),
                     "details": r.details,
                 }
                 for r in self.results
@@ -433,12 +438,25 @@ def _take(x, name):
     return Sample(x if isinstance(x, pd.DataFrame) else pd.DataFrame(x), name)
 
 
-def check(data, target: str | None = None, test=None, lang: str = "en", notes=None) -> Report:
+def _tests(names):
+    """The tests with these names, however they are written: duplicate_rows or Repeated rows."""
+    said = {n.casefold(): t for lang in NAMES.values() for t, n in lang.items()} | {t: t for t in NAMES["en"]}
+    out = set()
+    for name in [names] if isinstance(names, str) else names:
+        if name.strip().casefold() not in said:
+            raise ValueError(f"no test is called {name!r}. The tests are: " + ", ".join(NAMES["en"]))
+        out.add(said[name.strip().casefold()])
+    return out
+
+
+def check(data, target: str | None = None, test=None, lang: str = "en", notes=None, ignore=()) -> Report:
     """Runs the blood test. data and test: a file name or a DataFrame, of pandas or anything that has to_pandas().
 
     notes: what is known about the columns, as a dict, as the answer to ask(), or as a file with one of them:
-    {"age": {"known": "before", "lowest": 0, "highest": 120, "means": "age in years"}}"""
-    return Report(_take(data, "DataFrame"), target, _take(test, "test") if test is not None else None, lang, notes)
+    {"age": {"known": "before", "lowest": 0, "highest": 120, "means": "age in years"}}
+
+    ignore: tests whose result you have looked at and accept, such as ["duplicate_rows"]"""
+    return Report(_take(data, "DataFrame"), target, _take(test, "test") if test is not None else None, lang, notes, ignore)
 
 
 def ask(data, target: str | None = None, lang: str = "en") -> str:

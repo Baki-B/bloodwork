@@ -125,6 +125,7 @@ class Result:
     below: float | None = None  # share of the public datasets with a lower value
     normal: tuple = (0.0, 1.0)  # on the same scale: where normal begins and ends
     found_in: float | None = None  # share of the public datasets in which this was found at all
+    accepted: bool = False  # out of range, but somebody has looked at it and it is fine
 
     @property
     def low(self):

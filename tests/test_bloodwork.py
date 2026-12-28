@@ -1270,6 +1270,25 @@ def test_layout_of_nothing():
     assert layout("x", "t.csv") == {} and layout("\n\n", "t.csv") == {}
 
 
+def test_a_finding_can_be_accepted(tmp_path, capsys):
+    d = clean()
+    copies(d)
+    d.to_csv(tmp_path / "t.csv", index=False)
+    report = check(d, "left")
+    assert [r.test for r in report.critical] == ["duplicate_rows"]
+    for name in ("duplicate_rows", "Repeated rows", "tekrar eden satır"):
+        report = check(d, "left", ignore=[name])
+        assert not report.findings and "accepted by you" in report.text() and "accepted by you" in report.html()
+        assert [x["test"] for x in report.data()["results"] if x.get("accepted")] == ["duplicate_rows"]
+        assert "duplicated" not in report.script()
+    file = str(tmp_path / "t.csv")
+    assert main([file, "-t", "left", "--strict"]) == 1
+    assert main([file, "-t", "left", "--strict", "--ignore", "duplicate_rows,twin_columns"]) == 0
+    with pytest.raises(SystemExit):
+        main([file, "--ignore", "nonsense"])
+    assert "no test is called 'nonsense'" in capsys.readouterr().err
+
+
 def test_of_two_twins_the_one_that_people_can_read_stays():
     d = clean().assign(row_id=lambda d: d["job"].map({"nurse": 11, "driver": 12, "teacher": 13}))[["row_id", "job", "age", "left"]]
     d["changed"] = d["job"].map({"nurse": "2020-01-05", "driver": "2020-03-01", "teacher": "2021-07-09"})
