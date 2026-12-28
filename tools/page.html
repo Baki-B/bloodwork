@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; worker-src blob:; connect-src https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org">
+<title>bloodwork: a blood test for datasets</title>
+<meta name="description" content="Drop in a table and get a report like the one from the lab: what is out of range, why it matters, and the code that repairs it.">
+<meta property="og:type" content="website"><meta property="og:url" content="https://baki-b.github.io/bloodwork/">
+<meta property="og:title" content="bloodwork: a blood test for datasets">
+<meta property="og:description" content="Drop in a table and get a lab report: what is out of range, why it matters, and the code that repairs it. Your file stays on your device.">
+<meta property="og:image" content="https://baki-b.github.io/bloodwork/social.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 5h14v17a7 7 0 0 1-14 0z' fill='%23fff' stroke='%2316262b' stroke-width='2'/%3E%3Cpath d='M10 13h12v9a6 6 0 0 1-12 0z' fill='%23a3142b'/%3E%3Crect x='7' y='2' width='18' height='6' rx='1.5' fill='%239a86c9' stroke='%2316262b' stroke-width='2'/%3E%3C/svg%3E">
+<!-- Built by tools/build_page.py from tools/page.html and src/bloodwork. Do not edit docs/index.html by hand. -->
+<style>
+:root{color-scheme:light;--ink:#16262b;--soft:#51656b;--line:#d5dedd;--desk:#dfe8e5;--red:#a3142b}
+*{box-sizing:border-box;margin:0}
+body{background:var(--desk);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;padding:24px 12px}
+main{max-width:860px;margin:auto}
+.form{background:#fff;border-top:10px solid var(--red);padding:36px 48px 30px}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:16px;color:var(--soft)}
+.top a{color:inherit}
+h1{font-size:34px;line-height:1.12;font-weight:650;letter-spacing:-.015em;margin:14px 0 10px;text-wrap:balance}
+.lead{font-size:18px;max-width:56ch}
+.drop{display:grid;grid-template-columns:52px 1fr;gap:24px;align-items:center;margin:26px 0 14px;padding:20px 24px;border:2px dashed #9fb1b0;border-radius:4px}
+.drop.over{border-color:var(--red);background:#fbf4f4}
+.tube{width:52px;height:120px;display:block}
+.tube rect.fill{transition:y .7s ease,height .7s ease}
+.busy .tube rect.fill{animation:breathe 1.6s ease-in-out infinite alternate}
+@keyframes breathe{to{opacity:.72}}
+.drop p{color:var(--soft)} .drop .now{color:var(--ink);font-size:18px;font-weight:600;min-height:27px}
+.buttons{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+button,select,.file{font:inherit;color:var(--ink);background:#fff;border:1.5px solid var(--ink);border-radius:3px;padding:8px 14px;cursor:pointer;min-height:44px}
+.file{display:inline-flex;align-items:center;background:var(--ink);color:#fff}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+button:hover,select:hover{background:#eef3f2} .file:hover{background:#2b3f45}
+button:disabled,select:disabled{opacity:.45;cursor:default}
+:focus-visible,.file:focus-within{outline:3px solid #3a78a8;outline-offset:2px}
+.plain{border:0;padding:0;min-height:0;background:none;text-decoration:underline;text-underline-offset:3px;color:inherit} .plain:hover{background:none;color:var(--ink)}
+.stay{color:var(--soft);font-size:15px;max-width:70ch}
+.wrong{color:var(--red);font-weight:600;margin-top:12px;overflow-wrap:anywhere} .wrong:empty{display:none}
+.tools{display:none;flex-wrap:wrap;gap:12px;align-items:end;margin:0 0 14px;padding:16px 48px;background:#fff;border-top:1px solid var(--line)}
+.done .tools{display:flex}
+.tools label{display:grid;gap:3px;font-size:14px;color:var(--soft)} .tools select{max-width:230px} .tools button,.tools .file,.tools select{font-size:15px;padding:8px 12px}
+.tools .file{background:#fff;color:var(--ink)} .tools .file:hover{background:#eef3f2}
+.teach{display:none;padding:18px 48px 22px;background:#fff;border-top:1px solid var(--line);margin:-14px 0 14px} .done .teach.open{display:block}
+.teach p{max-width:70ch} .teach label{display:block;font-size:14px;color:var(--soft);padding-top:12px} .teach .buttons{margin-top:8px}
+textarea{display:block;width:100%;min-height:150px;margin-top:3px;padding:10px 12px;font:14px/1.5 ui-monospace,Consolas,Menlo,monospace;color:var(--ink);background:#eef3f2;border:1.5px solid #9fb1b0;border-radius:3px;resize:vertical} #notes{background:#fff;min-height:110px}
+iframe{display:none;width:100%;border:0;background:#fff} .done iframe{display:block}
+footer a{color:inherit} footer p+p{padding-top:6px} footer{color:var(--soft);font-size:15px;padding:18px 4px;max-width:75ch} footer code{font:14px ui-monospace,Consolas,Menlo,monospace;color:var(--ink);overflow-wrap:anywhere}
+@media(max-width:640px){body{padding:0}.form{padding:22px 18px}h1{font-size:28px}.drop{padding:16px;gap:16px;grid-template-columns:40px 1fr}.tube{width:40px;height:92px}.tools{padding:14px 18px}.teach{padding:16px 18px 20px}footer{padding:18px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head><body><main id="app">
+<section class="form">
+  <div class="top"><span>bloodwork</span><button class="plain" id="lang" type="button"></button></div>
+  <h1 data-t="h1"></h1><p class="lead" data-t="lead"></p>
+  <div class="drop" id="drop">
+    <svg class="tube" viewBox="0 0 52 120" aria-hidden="true"><defs><clipPath id="glass"><path d="M11 14h30v80a15 15 0 0 1-30 0z"/></clipPath></defs>
+      <rect class="fill" id="fill" x="11" y="109" width="30" height="0" fill="#a3142b" clip-path="url(#glass)"/>
+      <path d="M11 14h30v80a15 15 0 0 1-30 0z" fill="none" stroke="#16262b" stroke-width="2.5"/><rect x="7" y="3" width="38" height="14" rx="2" fill="#9a86c9" stroke="#16262b" stroke-width="2.5"/></svg>
+    <div><p class="now" id="now" role="status" aria-live="polite"></p><p data-t="kinds"></p>
+      <div class="buttons"><label class="file"><span data-t="choose"></span><input type="file" id="file"></label><button type="button" id="demo" data-t="demo"></button></div>
+      <p class="wrong" id="wrong" role="alert"></p></div>
+  </div>
+  <p class="stay" data-t="stay"></p>
+</section>
+<section class="tools">
+  <label><span data-t="answer"></span><select id="target"></select></label>
+  <label class="file"><span id="second"></span><input type="file" id="other"></label>
+  <button type="button" id="report" data-t="save"></button><button type="button" id="script" data-t="repair"></button>
+  <button type="button" id="teach" data-t="teach" aria-expanded="false" aria-controls="lesson"></button>
+</section>
+<section class="teach" id="lesson">
+  <p data-t="lesson"></p>
+  <label><span data-t="question"></span><textarea id="question" readonly spellcheck="false"></textarea></label>
+  <div class="buttons"><button type="button" id="copy" data-t="copy"></button></div>
+  <label><span data-t="notes"></span><textarea id="notes" spellcheck="false" placeholder='{"age": {"known": "before", "lowest": 0, "highest": 120, "means": "…"}}'></textarea></label>
+  <div class="buttons"><button type="button" id="learn" data-t="learn"></button></div>
+</section>
+<iframe id="paper" title="bloodwork"></iframe>
+<footer><p><span data-t="own"></span> <code>pip install git+https://github.com/Baki-B/bloodwork</code></p><p><a href="https://github.com/Baki-B/bloodwork">github.com/Baki-B/bloodwork</a></p></footer>
+</main>
+<script type="application/json" id="package">/*PACKAGE*/</script>
+<script type="text/plain" id="python">
+import json, os, sys, warnings
+warnings.simplefilter("ignore")
+sys.path.insert(0, "/app")
+import bloodwork
+from bloodwork.sample import Sample, read
+samples, last = {}, None
+
+def look(path, name):
+    if name.lower().endswith((".parquet", ".pq")):       # pandas only finds pyarrow when it was there first
+        from pyarrow.parquet import read_table
+        return Sample(read_table(path).to_pandas(), name, path=name, reader="read_parquet")
+    return read(path)
+
+def told(e):
+    known = isinstance(e, (KeyError, ValueError, UnicodeError))
+    return json.dumps({"error": str(e.args[0]) if known and e.args else f"{type(e).__name__}: {e}"})
+
+def take(slot, folder, name):
+    try:
+        samples.pop(slot, None)
+        s = look(os.path.join(folder, name), name)
+        s.path = s.name                              # the repair script should ask for the file by its name only
+        samples[slot] = s
+        return json.dumps({"columns": [c.name for c in s.columns]})
+    except Exception as e:
+        return told(e)
+
+def drop(slot):
+    samples.pop(slot, None)
+
+def demo():
+    from bloodwork.demo import TARGET, table
+    os.makedirs("/demo", exist_ok=True)
+    table().to_csv("/demo/hospital-visits.csv", index=False)
+    return json.dumps(json.loads(take("a", "/demo", "hospital-visits.csv")) | {"target": TARGET})
+
+def test(target, lang, notes):
+    global last
+    try:
+        last = bloodwork.check(samples["a"], target or None, samples.get("b"), lang, notes if notes.strip() else None)
+        return show(lang)
+    except Exception as e:
+        return told(e)
+
+def show(lang):
+    last.lang, last.in_page = lang, True
+    return json.dumps({"html": last.html(), "script": last.script(), "target": last.target, "name": last.sample.name, "question": last.question()})
+</script>
+<script type="text/plain" id="worker">
+self.importScripts = undefined;           // the library asks for a module worker, and those do not start from a page on the disk. It does not need one.
+const base = "BASE";
+let begin;
+const setup = new Promise(done => begin = done);
+const ready = (async () => {
+  postMessage({ stage: "python" });
+  const { loadPyodide } = await import(base + "pyodide.mjs");
+  const py = await loadPyodide({ indexURL: base });
+  postMessage({ stage: "pandas" });
+  await py.loadPackage("pandas", { messageCallback() {} });
+  const { files, python } = await setup;
+  py.FS.mkdirTree("/app/bloodwork");
+  for (const [name, text] of Object.entries(files)) py.FS.writeFile("/app/bloodwork/" + name, text);
+  py.runPython(python);
+  return py;
+})();
+const extra = { xlsx: "openpyxl", xls: "xlrd", parquet: "pyarrow", pq: "pyarrow" };
+let folders = 0;
+
+async function answer(m) {
+  const py = await ready, call = (name, ...rest) => JSON.parse(py.globals.get(name)(...rest));
+  if (m.file) {
+    const need = extra[m.file.name.toLowerCase().split(".").pop()];
+    if (need === "openpyxl") { await py.loadPackage("micropip", { messageCallback() {} }); await py.pyimport("micropip").install(need); }
+    else if (need) await py.loadPackage(need, { messageCallback() {} });
+    postMessage({ stage: "reading" });
+    const folder = "/work" + folders++;
+    py.FS.mkdirTree(folder);
+    py.FS.mount(py.FS.filesystems.WORKERFS, { files: [m.file] }, folder);        // the file is read in place, not copied
+    if (m.slot === "a") py.globals.get("drop")("b");
+    return call("take", m.slot, folder, m.file.name);
+  }
+  if (m.demo) { postMessage({ stage: "reading" }); py.globals.get("drop")("b"); return call("demo"); }
+  if (m.test) { postMessage({ stage: "testing" }); return call("test", m.target, m.lang, m.notes); }
+  return call("show", m.lang);
+}
+let queue = Promise.resolve();
+onmessage = e => {
+  if (e.data.files) return begin(e.data);
+  queue = queue.then(() => answer(e.data)).then(r => postMessage({ id: e.data.id, ...r }), x => postMessage({ id: e.data.id, error: String(x.message || x).split("\n").filter(Boolean).pop() }));
+};
+</script>
+<script>
+"use strict";
+const BASE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
+const TEXT = {
+  en: { h1: "A blood test for your dataset", lead: "Drop in a table and get a report like the one from the lab: what is out of range, why it matters, and the code that repairs it.",
+    idle: "Drop a file here", pick: "Choose a table", kinds: "csv, tsv, xlsx, json or parquet", choose: "Choose a file", demo: "Try it with a made-up hospital table",
+    stay: "Your file stays on this device. The page has no server behind it: it fetches Python once, about 20 MB, and then does everything here. To be sure, try the made-up table, switch off your network and choose your csv file.",
+    python: "Fetching Python…", pandas: "Fetching pandas…", reading: "Reading the table…", testing: "Running the tests…", done: "Done: {name}", answer: "Which column holds the answer?", none: "none, or not sure",
+    other: "Compare with a second file", othered: "Compared with {name}", save: "Save the report", repair: "Save the repair script", teach: "Teach it the columns", lesson: "A name does not always say what a column holds, or whether you will know it in time. Copy this question to any AI assistant and paste the answer below. It holds the names of the columns and what kind of values they have, but no row of your table.",
+    question: "The question", copy: "Copy the question", copied: "Copied", notes: "The answer, or your own notes", learn: "Test again with this", unread: "The answer could not be read. It should hold JSON, like the example in the question.", own: "For large files and for scripts, on your own computer:", wrong: "This did not work. {why}", fetch: "Python could not be fetched. Is there a connection? A preview window may forbid it: open the page in a browser of its own.", lang: "Türkçe" },
+  tr: { h1: "Veri setin için kan tahlili", lead: "Bir tablo bırak, laboratuvardan gelir gibi bir rapor al: ne normalin dışında, neden önemli ve hangi kod düzeltir.",
+    idle: "Dosyayı buraya bırak", pick: "Bir tablo seç", kinds: "csv, tsv, xlsx, json ya da parquet", choose: "Dosya seç", demo: "Uydurma bir hastane tablosuyla dene",
+    stay: "Dosyan bu cihazda kalır. Sayfanın arkasında sunucu yok: Python'u bir kez indirir, yaklaşık 20 MB, sonra her şeyi burada yapar. Emin olmak için önce uydurma tabloyu dene, interneti kapat, sonra csv dosyanı seç.",
+    python: "Python indiriliyor…", pandas: "Pandas indiriliyor…", reading: "Tablo okunuyor…", testing: "Tahliller yapılıyor…", done: "Bitti: {name}", answer: "Cevap hangi sütunda?", none: "yok ya da emin değilim",
+    other: "İkinci dosyayla karşılaştır", othered: "{name} ile karşılaştırıldı", save: "Raporu kaydet", repair: "Düzeltme kodunu kaydet", teach: "Sütunların anlamını öğret", lesson: "Bir sütunun adı, içinde ne olduğunu ya da onu zamanında bilip bilmeyeceğini her zaman söylemez. Bu soruyu herhangi bir yapay zekâ asistanına kopyala, cevabını aşağıya yapıştır. Soruda sütunların adı ve ne tür değerler taşıdığı var, tablonun hiçbir satırı yok.",
+    question: "Soru", copy: "Soruyu kopyala", copied: "Kopyalandı", notes: "Gelen cevap ya da kendi notların", learn: "Bununla yeniden incele", unread: "Cevap okunamadı. İçinde, sorudaki örnek gibi bir JSON olmalı.", own: "Büyük dosyalar ve betikler için, kendi bilgisayarında:", wrong: "Olmadı. {why}", fetch: "Python indirilemedi. İnternet var mı? Önizleme penceresi buna izin vermiyor olabilir: sayfayı tarayıcıda aç.", lang: "English" } };
+const $ = id => document.getElementById(id), app = $("app"), level = { idle: 0, python: 28, pandas: 52, reading: 70, testing: 84, done: 100 };
+let lang = (navigator.language || "en").toLowerCase().startsWith("tr") ? "tr" : "en", stage = "idle", worker, waiting = {}, count = 0, now = null, second = "";
+
+function words() {
+  const t = TEXT[lang];
+  document.documentElement.lang = lang;
+  for (const x of document.querySelectorAll("[data-t]")) x.textContent = t[x.dataset.t];
+  $("lang").textContent = t.lang; $("lang").lang = lang === "tr" ? "en" : "tr";
+  $("second").textContent = second ? t.othered.replace("{name}", second) : t.other;
+  if ($("target").options.length) $("target").options[0].textContent = t.none;
+  at(stage);
+}
+function at(s) {
+  stage = s;
+  $("now").textContent = (TEXT[lang][s === "idle" && matchMedia("(pointer: coarse)").matches ? "pick" : s] || "").replace("{name}", now ? now.name : "");
+  $("fill").setAttribute("height", level[s] * .95); $("fill").setAttribute("y", 109 - level[s] * .95);
+  const busy = !["idle", "done"].includes(s);
+  app.classList.toggle("busy", busy);
+  for (const id of ["target", "report", "script", "other", "learn"]) $(id).disabled = busy;
+}
+function ask(m) {
+  if (!worker) {
+    const code = $("worker").textContent.replaceAll("BASE", BASE);
+    worker = new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
+    worker.onmessage = e => e.data.id ? waiting[e.data.id](e.data) : stage !== "idle" && at(e.data.stage);
+    worker.onerror = e => { for (const k in waiting) waiting[k]({ error: e.message || TEXT[lang].fetch }); };
+    worker.postMessage({ files: JSON.parse($("package").textContent), python: $("python").textContent });
+  }
+  return new Promise(done => { const id = ++count; waiting[id] = r => { delete waiting[id]; done(r); }; worker.postMessage({ id, ...m }); });
+}
+function fail(why) {
+  if (stage === "python" || stage === "pandas") { why = TEXT[lang].fetch; worker?.terminate(); worker = null; }        // the next try starts afresh
+  $("wrong").textContent = TEXT[lang].wrong.replace("{why}", why); at(now ? "done" : "idle"); $("wrong").scrollIntoView({ block: "center" });
+}
+function paper(r) {
+  now = r;
+  $("paper").srcdoc = r.html;
+  $("target").value = r.target || "";
+  $("question").value = r.question;
+  app.classList.add("done"); at("done");
+}
+async function run(target) {
+  const r = await ask({ test: true, target, lang, notes: $("notes").value });
+  r.error ? fail(r.error.startsWith("the notes") ? TEXT[lang].unread : r.error) : paper(r);
+}
+async function take(m) {
+  $("wrong").textContent = ""; at("python");
+  const r = await ask(m);
+  if (r.error) return fail(r.error);
+  if (m.slot !== "b") {
+    second = $("notes").value = "";
+    $("target").replaceChildren(new Option(TEXT[lang].none, ""), ...r.columns.map(c => new Option(c, c)));
+    words(); await run(r.target || "");
+  } else { second = m.file.name; words(); await run($("target").value); }
+}
+function save(name, text, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const stem = () => now.name.split(".")[0];
+$("file").onchange = e => { if (e.target.files[0]) take({ file: e.target.files[0], slot: "a" }); e.target.value = ""; };
+$("other").onchange = e => { if (e.target.files[0]) take({ file: e.target.files[0], slot: "b" }); e.target.value = ""; };
+$("demo").onclick = () => take({ demo: true });
+$("target").onchange = e => { $("wrong").textContent = ""; at("testing"); run(e.target.value); };
+$("report").onclick = () => save(stem() + ".bloodwork.html", now.html, "text/html");
+$("script").onclick = () => save(stem() + ".repair.py", now.script, "text/x-python");
+$("teach").onclick = () => $("teach").setAttribute("aria-expanded", $("lesson").classList.toggle("open"));
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("question").value); } catch { $("question").select(); document.execCommand("copy"); }
+  $("copy").textContent = TEXT[lang].copied; setTimeout(() => { $("copy").textContent = TEXT[lang].copy; }, 1500);
+};
+$("learn").onclick = () => { $("wrong").textContent = ""; at("testing"); run($("target").value); };
+$("lang").onclick = async () => { lang = lang === "tr" ? "en" : "tr"; words(); if (now && stage === "done") { const r = await ask({ lang }); if (!r.error) paper(r); } };
+$("paper").onload = () => {
+  const d = $("paper").contentDocument;
+  if (!d || !d.body) return;
+  d.body.style.padding = "0";
+  const fit = () => { $("paper").style.height = d.documentElement.offsetHeight + "px"; };
+  new ResizeObserver(fit).observe(d.documentElement); fit();
+  for (const a of d.querySelectorAll('a[href^="#"]')) a.onclick = e => { e.preventDefault(); d.getElementById(a.hash.slice(1))?.scrollIntoView({ behavior: "smooth" }); };
+};
+addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
+addEventListener("dragleave", e => { if (!e.relatedTarget) $("drop").classList.remove("over"); });
+addEventListener("drop", e => { e.preventDefault(); $("drop").classList.remove("over"); const f = e.dataTransfer.files[0]; if (f && ["idle", "done"].includes(stage)) take({ file: f, slot: "a" }); });
+words();
+</script>
+</body></html>
