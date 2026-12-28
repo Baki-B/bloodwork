@@ -1,0 +1,28 @@
+name: release
+
+# When a release is published, build the package from its tag and attach the files to it.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: pip install build twine && python -m build && twine check --strict dist/*
+      - name: The tag and the package must name the same version
+        env: { TAG: "${{ github.event.release.tag_name }}" }
+        run: test -f "dist/bloodwork-${TAG#v}.tar.gz"
+      - name: Attach the files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/* --clobber
