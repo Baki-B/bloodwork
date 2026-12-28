@@ -34,7 +34,7 @@ ORDER = [
     "personal_data",
     "untidy_names",
 ]
-LOOK = ["zero_blanks", "known_too_late", "stray_values", "broken_rules", "contradictions", "wrong_answers"]
+LOOK = ["disguised_blanks", "zero_blanks", "known_too_late", "stray_values", "broken_rules", "contradictions", "wrong_answers"]
 TRAIN = ["class_balance", "same_group", "time_order", "sorted_answers", "new_categories"]
 
 
@@ -106,7 +106,7 @@ def code(r, sample, target=None, gone=None, converted=False):
         for f in d["columns"]:
             c = column[f[0]]
             as_number, numbers = c.is_number and not c.written, _as_numbers(c)
-            marks = tuple(_plain(v) for v in c.values[c.disguised]) if numbers else tuple(f[3])
+            marks = tuple(_plain(float(x)) for x in f[3]) if numbers else tuple(f[3])
             groups.setdefault((marks, as_number and not numbers and not c.strangers), []).append(c.name)
         return "\n".join(
             _each(names, f"COLUMN = {'pd.to_numeric(' * convert}COLUMN.mask(COLUMN.isin({list(marks)!r})){')' * convert}")
@@ -131,9 +131,7 @@ def code(r, sample, target=None, gone=None, converted=False):
                 out.append(look(at[:8], [name]))
                 continue
             if kind == "future":
-                out.append(
-                    f"{x} = {x}.mask(pd.to_datetime({x}, format='mixed', dayfirst={c.dates.day_first}, errors='coerce') > pd.Timestamp.now())"
-                )
+                out.append(f"{x} = {x}.mask(pd.to_datetime({x}, {c.dates.told}) > pd.Timestamp.now())")
                 continue
             v = x if converted or _as_numbers(c) else f"pd.to_numeric({x}, errors='coerce')"
             fine = c.values[np.isfinite(c.values) & ~c.disguised & ~outside(c, low, high)]  # 100.0001 was let through as a rounding error
@@ -181,10 +179,12 @@ def code(r, sample, target=None, gone=None, converted=False):
     if t == "codes_as_numbers":
         return reading(sample, [f[0] for f in d["columns"]]) if sample.path is not None else ""
     if t == "date_trouble":
-        first = {f[0]: f[4] for f in d["columns"]}
-        return "\n".join(
-            f"df[{c!r}] = pd.to_datetime(df[{c!r}], format='mixed', dayfirst={day}, errors='coerce')" for c, day in first.items()
-        )
+        names = [
+            c
+            for c in dict.fromkeys(f[0] for f in d["columns"])
+            if len(column[c].dates.styles) == 1 or "Dec-24" not in column[c].dates.styles
+        ]
+        return "\n".join(f"df[{c!r}] = pd.to_datetime(df[{c!r}], {column[c].dates.told})" for c in names)
     if t == "spelling_variants":
         out, many = [], []
         for name, changes, _, typos in d["columns"]:
@@ -237,11 +237,7 @@ def code(r, sample, target=None, gone=None, converted=False):
         )
     if t == "time_order":
         c = column[d["column"]]
-        key = (
-            f", key=lambda x: pd.to_datetime(x, format='mixed', dayfirst={c.dates.day_first}, errors='coerce')"
-            if c.dates and "2024-12-31" not in c.dates.styles
-            else ""
-        )
+        key = f", key=lambda x: pd.to_datetime(x, {c.dates.told})" if c.dates and not c.dates.rises else ""
         return f"df = df.sort_values({d['column']!r}{key})\ntrain, test = df[: int(0.8 * len(df))], df[int(0.8 * len(df)):]"
     if t == "sorted_answers":
         return "df = df.sample(frac=1, random_state=0)"
@@ -260,13 +256,7 @@ def code(r, sample, target=None, gone=None, converted=False):
         return f"train = train[~train[{d['column']!r}].isin(test[{d['column']!r}])]"
     if t == "time_overlap":
         c = d["column"]
-        look = (
-            "pd.to_datetime({}["
-            + repr(c)
-            + "]"
-            + (f", format='mixed', dayfirst={column[c].dates.day_first}, errors='coerce'" if column[c].dates else "")
-            + ")"
-        )
+        look = "pd.to_datetime({}[" + repr(c) + "]" + (f", {column[c].dates.told}" if column[c].dates else "") + ")"
         look = look if column[c].dates else "{}[" + repr(c) + "]"
         return f"train = train[{look.format('train')} < {look.format('test')}.min()]"
     if t == "new_categories":
@@ -274,15 +264,29 @@ def code(r, sample, target=None, gone=None, converted=False):
     return ""
 
 
+def _apart(findings, sample):
+    """(what the script does, what it leaves to the reader). A blood pressure of 0 was never measured. Whether a fare of 0 was, or
+    whether 99999 means "unknown" or "as much or more", no program can say."""
+    now, later = ({r.test: r for r in findings} for _ in range(2))
+    for part, open_ in ((now, False), (later, True)):
+        if "zero_blanks" in part:
+            columns = [f for f in part["zero_blanks"].details["columns"] if never_zero(f[0]) != open_]
+            part["zero_blanks"] = replace(part["zero_blanks"], details={"columns": columns})
+        if "disguised_blanks" in part:
+            columns = []
+            for name, _, _, marks, much, limit in part["disguised_blanks"].details["columns"]:
+                c, marks = sample.by_name[name], [m for m in marks if (m in limit) == open_]
+                many = sum(int(c.counts[i]) for i in np.flatnonzero(c.disguised) if str(c.text(i)) in marks)
+                if marks:
+                    columns.append([name, marks[0], many, marks, much, limit if open_ else []])
+            part["disguised_blanks"] = replace(part["disguised_blanks"], details={"columns": columns})
+    return now, later
+
+
 def script(report, ui, tell):
     """All repairs in one file, in an order that works, each with the reason above it."""
     s, target = report.sample, report.target if report.usable else None
-    found = {r.test: r for r in report.findings}
-    later = dict(found)
-    if "zero_blanks" in found:  # a blood pressure of 0 was never measured. Whether a fare of 0 was, only the reader can say
-        for part, sure in ((found, True), (later, False)):
-            columns = [f for f in part["zero_blanks"].details["columns"] if never_zero(f[0]) == sure]
-            part["zero_blanks"] = replace(part["zero_blanks"], details={"columns": columns})
+    found, later = _apart(report.findings, s)
     codes = [f[0] for f in found["codes_as_numbers"].details["columns"]] if "codes_as_numbers" in found else []
 
     def note(text):  # a name with a line break in it must not become a line of code

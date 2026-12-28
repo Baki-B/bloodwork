@@ -1276,6 +1276,71 @@ def test_a_zero_is_only_removed_where_it_is_impossible():
     assert "#       df['pay'] = df['pay'].mask(df['pay'] == 0)" in script
 
 
+def test_99999_may_be_the_largest_number_that_fits():
+    d = clean()
+    d["gain"] = (d["pay"] / 2).round()  # five digits
+    d.loc[rows(d), ["gain", "visits"]] = 99999, 999
+    report = check(d, "left")
+    assert "In gain, “99999” may also mean “as much or more”." in report.text() and "In visits" not in report.text()
+    script = report.script()
+    assert "\ndf['visits'] = df['visits'].mask(df['visits'].isin([999]))" in script
+    assert "#       df['gain'] = df['gain'].mask(df['gain'].isin([99999]))" in script
+
+
+# ---------- time ----------
+
+
+def series(days=400, **more):
+    """A file in the order of time, whose answer rises and falls with the seasons."""
+    r, day = np.random.default_rng(4), np.arange(days)
+    warm = 10 + 8 * np.sin(day / 58) + r.normal(0, 1, days)
+    return pd.DataFrame(
+        {"day": pd.date_range("2023-01-01", periods=days).astype(str), "sun": warm + r.normal(0, 4, days), "warm": warm}
+    ).assign(**more)
+
+
+def test_nobody_is_told_to_shuffle_a_file_that_is_in_the_order_of_time(tmp_path):
+    d = series()
+    report = check(d, "warm")
+    assert "sorted_answers" not in {r.test for r in report.findings} and "in the order of day" in report.text()
+    assert "sample(frac=1" not in report.script()
+    report = check(d.drop(columns="day"), "warm")  # nobody can know that this is time
+    assert "sorted_answers" in {r.test for r in report.findings}
+    assert "Rows next to each other have similar answers." in report.text() and "unless the order is that of time" in report.text()
+
+
+@pytest.mark.parametrize(
+    "write",
+    [
+        lambda d: d.dt.strftime("%Y-%m"),
+        lambda d: d.dt.strftime("%b %Y"),
+        lambda d: d.dt.strftime("%b-%y"),
+        lambda d: d.dt.strftime("%m/%Y"),
+        lambda d: d.dt.strftime("%Y%m%d").astype(int),
+        lambda d: d.dt.year,
+        lambda d: d.dt.year - 1900,
+    ],
+)
+def test_time_is_written_in_many_ways(write):
+    r, n = np.random.default_rng(5), 600
+    when = pd.Series(pd.date_range("1970-01-01", "1998-12-31", periods=n))
+    x = r.normal(size=n)
+    d = pd.DataFrame({"year": write(when), "x": x, "y1": 2 * x + np.arange(n) / 100 + r.normal(0, 0.3, n)})
+    report = check(d, "y1")
+    assert report["time_order"].level and report["time_order"].details["column"] == "year"
+    space = {"df": d.sample(frac=1, random_state=0), "pd": pd}
+    exec(code(report["time_order"], report.sample, "y1"), space)
+    assert space["df"]["year"].tolist() == d["year"].tolist() and len(space["test"]) == n / 5
+
+
+def test_a_year_that_explains_the_answer_is_no_leak():
+    year, month = np.divmod(np.arange(144), 12)
+    d = pd.DataFrame({"year": year + 1949, "month": month + 1, "passengers": 120 + 30 * year + 25 * np.sin(month / 2)})
+    report = check(d, "passengers")
+    assert report["answer_leak"].details["columns"][0][0] == "year" and report["answer_leak"].value > 0.85
+    assert not {"answer_leak", "contradictions"} & {r.test for r in report.findings}
+
+
 # ---------- files of all kinds ----------
 
 CSV = clean().to_csv(index=False)

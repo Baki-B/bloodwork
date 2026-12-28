@@ -25,11 +25,13 @@ Fewer false alarms
 
 - Two columns of numbers are only called twins when one rises with the other. The latitude and longitude of ten towns are not.
 - No question about zeros where the next values follow closely, such as years of school.
-- A file that is sorted by its answer is out of range, but no longer critical: one shuffle cures it.
+- A file that is sorted by its answer is out of range, but no longer critical: one shuffle cures it. And nobody is told to shuffle a file that is in the order of time.
+- A year that explains the answer, as in a growing series, is no answer leak, and a table without its uncertain leaks no longer counts as contradicting itself.
 - Codes with letters in a column called `code` or `version` are no numbers with text between them. `y` next to `x` is a place, not the answer.
 
 New
 
+- Months without a day (`2024-12`, `Dec 2024`, `Dec-24`, `12/2024`), days as `20241231` and years as `82` are time as well.
 - `M` and `F` next to `Male` and `Female`, `Y` and `N` next to `Yes` and `No`.
 - Letters that were broken on a Mac: `don‚Äôt`, `don‰Ûªt` and `BeyoncÌ©` are found and repaired, not only `donâ€™t`.
 - Dashes of every length and marks in brackets, such as `(-)`, count as blanks.
@@ -37,7 +39,7 @@ New
 
 Repairs
 
-- Zeros are only removed where a zero is impossible, such as in a blood pressure. For a fare or a salary the script shows the line and leaves the decision to you.
+- Zeros are only removed where a zero is impossible, such as in a blood pressure. For a fare or a salary the script shows the line and leaves the decision to you. So it does with a 99999 that may be the largest number that fits.
 - The same column name twice, tables with row names of their own, and cells that hold lists get code that works.
 - The report says that rows are counted from 0, and which line of the file that is.
 - Errors are one line that says what to do, not a traceback.

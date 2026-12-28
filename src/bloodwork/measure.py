@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .answer import ANSWER, Target, answer_leak, formula_leak
+from .answer import ANSWER, SURE, Target, answer_leak, formula_leak
 from .pair import PAIR
 from .sample import Sample
 from .table import COLUMNS, TABLE, share
@@ -26,6 +26,7 @@ def measure(s: Sample, target=None, other: Sample | None = None):
                 out[f.__name__] = found = f(t)
                 if f in (answer_leak, formula_leak) and found:
                     t.leaks += found[1].get("found", [])
+                    t.perhaps += [c for c in found[1].get("found", []) if f is answer_leak and t.told[c] < SURE]
             out["twin_columns"] = _besides(out["twin_columns"], target)
             again = out["duplicate_rows"]
             if again and again[1]["copies"]:

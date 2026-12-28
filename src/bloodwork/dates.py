@@ -15,6 +15,10 @@ STYLES = {
     "31-12-2024": re.compile(r"^\s*(\d{1,2})-(\d{1,2})-(\d{4}|\d{2})" + TIME),
     "31 Dec 2024": re.compile(r"^\s*(\d{1,2})[ -]([^\W\d_]{3,9})\.?[ ,-]+(\d{4}|\d{2})" + TIME),
     "Dec 31, 2024": re.compile(r"^\s*([^\W\d_]{3,9})\.? (\d{1,2}),? (\d{4})" + TIME),
+    "2024-12": re.compile(r"^\s*((?:1[5-9]|20)\d{2})[-/.](\d{1,2})\s*$"),
+    "12/2024": re.compile(r"^\s*(\d{1,2})[-/.]((?:1[5-9]|20)\d{2})\s*$"),
+    "Dec 2024": re.compile(r"^\s*([^\W\d_]{3,9})\.?[ -]((?:1[5-9]|20)\d{2})\s*$"),
+    "Dec-24": re.compile(r"^\s*([^\W\d_]{3})-(\d{2})\s*$"),  # as Excel writes it
 }
 MONTHS = {
     m: i
@@ -86,8 +90,13 @@ class Dates:
         for i, f in enumerate(found):
             if f is None:
                 continue
-            style, (a, b, c, *time) = f
-            if style == "2024-12-31":
+            style, (a, b, *rest) = f
+            c, *time = rest or [None]
+            if style == "2024-12":  # a month alone counts as its first day
+                y, m, d, c = int(a), int(b), 1, a
+            elif style in ("12/2024", "Dec 2024", "Dec-24"):
+                y, m, d, c = int(b), int(a) if a.isdigit() else MONTHS.get(a.casefold(), 0), 1, b
+            elif style == "2024-12-31":
                 y, m, d = int(a), int(b), int(c)
             elif style == "31 Dec 2024":
                 y, m, d = int(c), MONTHS.get(b.casefold(), 0), int(a)
@@ -105,6 +114,14 @@ class Dates:
             self.when[i] = y * 372 + m * 31 + d + min(clock, 0.99999)
             self.placeholder[i] = (y, m, d) in PLACEHOLDERS
         self.share = sum(self.styles.values()) / max(int(np.sum(counts)), 1)
+        self.rises = bool((np.diff(self.when[np.argsort(np.asarray(texts, str))]) >= 0).all())  # does sorting the texts sort the dates?
+
+    @property
+    def told(self):
+        """What pd.to_datetime has to be told to read them."""
+        if "Dec-24" in self.styles:
+            return "format='%b-%y', errors='coerce'"
+        return f"format='mixed', dayfirst={self.day_first}, errors='coerce'"
 
 
 def looks_like_dates(texts) -> bool:

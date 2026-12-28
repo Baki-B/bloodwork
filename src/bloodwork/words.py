@@ -69,6 +69,7 @@ UI = {
         "doubts": "worth a look: rows {rows}",
         "strongest": "strongest: {c}",
         "sorted_fine": "sorted, but it does no harm",
+        "in_time": "in the order of {c}",
         "without": "without {c}",
         "script": "Written by bloodwork for {name}. Read it before you run it: every step says what it is for.",
         "training": "When you train and examine a model:",
@@ -152,6 +153,7 @@ UI = {
         "doubts": "bakmaya değer satırlar: {rows}",
         "strongest": "en güçlüsü: {c}",
         "sorted_fine": "sıralı, ama zararı yok",
+        "in_time": "{c} sırasında",
         "without": "{c} olmadan",
         "script": "{name} için bloodwork yazdı. Çalıştırmadan önce oku: her adımın ne işe yaradığı üstünde yazıyor.",
         "training": "Model eğitip sınarken:",
@@ -262,6 +264,7 @@ SAY = {
         "blank": "{c} is {p} blank",
         "disguised_blanks": "{list}. To pandas these are ordinary values, not blanks.",
         "polluted": "In a number column they go into every average.",
+        "or_more": "In {c}, {v} may also mean “as much or more”.",
         "times": "{v} in {c} ({k}×)",
         "zero_blanks": "{list}. Were these measured, or left out?",
         "never_zero": "{list}. A 0 is not possible there: it probably stands for “not measured”.",
@@ -271,6 +274,7 @@ SAY = {
         "copies_exam": "A test model scores {met} of 100 when copies land on both sides of the exam, and {new} when they do not.",
         "constant_columns": "{list}: the same value in every row.",
         "twin_columns": "{list}. Each pair says the same thing.",
+        "twin_pair": "{list}. The two say the same thing.",
         "strangers": "{c} has {v} between the numbers",
         "written": "{c} is stored as text, such as {v}",
         "units": "{c} mixes units: {v}",
@@ -334,9 +338,10 @@ SAY = {
         "same_group": "{c} has {n} different values, each in about {k} rows. A test model scores {a} of 100 on values it has met before and {b} on new ones.",
         "time_order": "The answer changes along {c}. In a shuffled exam a test model scores {a} of 100, asked about later dates it scores {b}.",
         "sorted_answers": "Rows with the same answer stand next to each other. Cut off the last 20% without shuffling, and a test model drops from {a} to {b} of 100.",
+        "sorted_number": "Rows next to each other have similar answers. Cut off the last 20% without shuffling, and a test model drops from {a} to {b} of 100.",
         "contradictions": "{rows} rows look like another row but have a different answer. Even a perfect model stops at {p}.",
         "contradictions_number": "Equal rows have different answers. Even a perfect model explains no more than {p} of the differences.",
-        "wrong_answers": "About {pct} of the answers go against the rest of the table, more than nature explains. In row {i} the file says {a}. A test model that never saw this row says {b}.",
+        "wrong_answers": "About {pct} of the answers go against the rest of the table, more than unusual rows normally explain. In row {i} the file says {a}. A test model that never saw this row says {b}.",
         "class_balance": "{a} is the answer in {pct} of the rows. A model that always says {a} is right that often, without having learnt anything.",
         "few": "{a} has only {k} rows: too few to learn from and to be examined on.",
         "rows_per_column": "{rows} rows for {columns} columns.",
@@ -361,6 +366,7 @@ SAY = {
         "blank": "{c} {p} boş",
         "disguised_blanks": "{list}. Pandas bunları boşluk değil, sıradan değer sanır.",
         "polluted": "Sayı sütununda durdukları için bütün ortalamalara karışıyorlar.",
+        "or_more": "{c} içinde {v} “bu kadar ya da daha fazlası” demek de olabilir.",
         "times": "{c} sütununda {v} ({k} kez)",
         "zero_blanks": "{list}. Gerçekten ölçülmüş mü, yoksa boş mu bırakılmış?",
         "never_zero": "{list}. Burada 0 olamaz, büyük ihtimalle “ölçülmedi” demek.",
@@ -370,6 +376,7 @@ SAY = {
         "copies_exam": "Kopyalar hem eğitime hem sınava düşünce deneme modeli 100 üzerinden {met}, düşmeyince {new} puan alıyor.",
         "constant_columns": "{list}: her satırda aynı değer.",
         "twin_columns": "{list}. Her çift aynı şeyi söylüyor.",
+        "twin_pair": "{list}. İkisi aynı şeyi söylüyor.",
         "strangers": "{c} sütununda sayıların arasında {v} var",
         "written": "{c} yazı olarak duruyor, örneğin {v}",
         "units": "{c} sütununda farklı birimler karışık: {v}",
@@ -433,9 +440,10 @@ SAY = {
         "same_group": "{c} sütununda {n} farklı değer var, her biri yaklaşık {k} satırda geçiyor. Deneme modeli daha önce gördüğü değerlerde 100 üzerinden {a}, ilk kez gördüklerinde {b} puan alıyor.",
         "time_order": "Cevap {c} boyunca değişiyor. Deneme modeli karıştırılmış sınavda 100 üzerinden {a}, sonraki tarihler sorulunca {b} puan alıyor.",
         "sorted_answers": "Cevabı aynı olan satırlar yan yana duruyor. Karıştırmadan son %20'yi ayırırsan deneme modelinin puanı {a} yerine {b} oluyor.",
+        "sorted_number": "Yan yana duran satırların cevapları birbirine yakın. Karıştırmadan son %20'yi ayırırsan deneme modelinin puanı {a} yerine {b} oluyor.",
         "contradictions": "{rows} satır başka bir satırla aynı ama cevabı farklı. Kusursuz bir model bile {p} başarıda kalır.",
         "contradictions_number": "Aynı satırların cevapları farklı. Kusursuz bir model bile farkların en çok {p} kadarını açıklar.",
-        "wrong_answers": "Cevapların yaklaşık {pct} kadarı tablonun geri kalanıyla çelişiyor. Bu, doğal sayılandan fazla. {i}. satırda dosya {a} diyor, o satırı hiç görmemiş deneme modeli {b}.",
+        "wrong_answers": "Cevapların yaklaşık {pct} kadarı tablonun geri kalanıyla çelişiyor. Sıra dışı satırlar tek başına bu kadarını açıklamaz. {i}. satırda dosya {a} diyor, o satırı hiç görmemiş deneme modeli {b}.",
         "class_balance": "Satırların {pct} kadarında cevap {a}. Hep {a} diyen bir model, hiçbir şey öğrenmeden bu kadar doğru çıkar.",
         "few": "{a} yalnızca {k} satırda var: hem öğrenmeye hem sınamaya yetmez.",
         "rows_per_column": "{columns} sütun için {rows} satır var.",
@@ -499,9 +507,9 @@ WHY = {
         "known_too_late": "Ask yourself: do I know this at the moment of the prediction? If not, leave it out: the model looks good now and has nothing to go by in real use. If yes, say so in the notes and this question goes away.",
         "same_group": "Will the model later meet new ones? Then examine it on new ones, or the score is only a memory test.",
         "time_order": "In real use the model is asked about the future. A shuffled exam lets it peek there.",
-        "sorted_answers": "The last part of the file holds answers the model has never seen.",
+        "sorted_answers": "The last part of the file holds answers the model has never seen. Shuffle before you split, unless the order is that of time: then the last part is the honest exam.",
         "contradictions": "The columns do not hold what decides the answer. A better model will not help, another column might.",
-        "wrong_answers": "Some of these answers are wrong, some rows are simply unusual, and only a person can tell. The most doubtful rows come first. A model learns the mistakes along with the rest, and an exam with wrong answers in it marks good models down.",
+        "wrong_answers": "Some of these answers may be wrong, some rows are simply unusual, and only a person can tell. The most doubtful rows come first. A model learns the mistakes along with the rest, and an exam with wrong answers in it marks good models down.",
         "class_balance": "A high accuracy means nothing here. Look at every class on its own.",
         "rows_per_column": "With this few rows, some column will match the answer by pure luck.",
         "unanswered_rows": "There is nothing to learn from them, and they break many libraries.",
@@ -538,9 +546,9 @@ WHY = {
         "known_too_late": "Kendine sor: tahmin anında bunu biliyor olacak mıyım? Hayırsa çıkar: model şimdi iyi görünür, gerçek kullanımda dayanağı kalmaz. Evetse notlara yaz, bu soru bir daha çıkmaz.",
         "same_group": "Model ileride yenileriyle mi karşılaşacak? O zaman onu yenileriyle sına, yoksa puan yalnızca ezber ölçer.",
         "time_order": "Gerçek kullanımda modele gelecek sorulur. Karıştırılmış sınav, geleceğe göz atmasına izin verir.",
-        "sorted_answers": "Dosyanın sonunda modelin hiç görmediği cevaplar kalır.",
+        "sorted_answers": "Dosyanın sonunda modelin hiç görmediği cevaplar kalır. Bölmeden önce karıştır; ama sıra zaman sırasıysa karıştırma, o zaman dürüst sınav son kısımdır.",
         "contradictions": "Cevabı belirleyen şey bu sütunlarda yok. Daha iyi model işe yaramaz, yeni bir sütun yarayabilir.",
-        "wrong_answers": "Bu cevapların bir kısmı yanlış, bir kısmı yalnızca sıra dışı; bunu ancak bir insan ayırt eder. En şüpheliler başta. Model yanlışları da öğrenir, içinde yanlış cevap olan sınav iyi modele düşük not verir.",
+        "wrong_answers": "Bu cevapların bir kısmı yanlış olabilir, bir kısmı yalnızca sıra dışı; bunu ancak bir insan ayırt eder. En şüpheliler başta. Model yanlışları da öğrenir, içinde yanlış cevap olan sınav iyi modele düşük not verir.",
         "class_balance": "Yüksek doğruluk oranı burada bir şey ifade etmez. Her sınıfa ayrı ayrı bak.",
         "rows_per_column": "Satır bu kadar azken bir sütun sırf şans eseri cevapla uyuşur.",
         "unanswered_rows": "Bunlardan öğrenilecek bir şey yok, birçok kütüphane de hata verir.",
@@ -688,8 +696,10 @@ def _tell(r, lang, target):
     if t == "emptiest_column":
         return some(say["blank"].format(c=c, p=p(x)) for c, x in d["columns"] if x > r.limit) + "."
     if t == "disguised_blanks":
-        return say[t].format(list=some(say["times"].format(c=f[0], v=q(f[1]), k=n(f[2])) for f in d["columns"])) + (
-            " " + say["polluted"] if r.level == 2 else ""
+        return (
+            say[t].format(list=some(say["times"].format(c=f[0], v=q(f[1]), k=n(f[2])) for f in d["columns"]))
+            + (" " + say["polluted"] if r.level == 2 else "")
+            + "".join(" " + say["or_more"].format(c=f[0], v=q(f[5][0])) for f in [f for f in d["columns"] if f[5]][:2])
         )
     if t == "zero_blanks":
         how = "never_zero" if all(never_zero(c) for c, _, _ in d["columns"]) else t
@@ -702,7 +712,7 @@ def _tell(r, lang, target):
             " " + say["copies_exam"].format(met=whole(d["met"]), new=whole(d["new"])) if d.get("met", 0) - d.get("new", 0) >= 1 else ""
         )
     if t == "twin_columns":
-        return say[t].format(
+        return say["twin_pair" if len(d["groups"]) == 1 and len(d["groups"][0]) == 2 else t].format(
             list=some((" = " if same else " ≈ ").join(g[:4]) + (" …" if len(g) > 4 else "") for g, same in zip(d["groups"], d["exact"]))
         )
     if t == "mixed_columns":
@@ -790,7 +800,7 @@ def _tell(r, lang, target):
     if t == "time_order":
         return say[t].format(c=d["column"], a=whole(d["mixed"]), b=whole(d["later"]))
     if t == "sorted_answers":
-        return say[t].format(a=whole(d["fair"]), b=whole(d["cut"]))
+        return say["sorted_number" if d["number"] else t].format(a=whole(d["fair"]), b=whole(d["cut"]))
     if t == "contradictions":
         text = say["contradictions_number"] if d["number"] else counted(say, t, d["rows"], lang)
         return text.format(rows=n(d["rows"]), p=p(d["ceiling"]))
@@ -966,6 +976,8 @@ def remark(r, lang):
         return counted(ui, "doubts", len(d["at"]), lang).format(rows=", ".join(str(i) for i in d["at"][:4]))
     if r.test == "sorted_answers" and "cut" in d:
         return ui["sorted_fine"]
+    if r.test == "sorted_answers" and "along" in d:
+        return ui["in_time"].format(c=d["along"])
     if r.test in ("same_group", "time_order"):
         return d["column"]
     if r.test in ("signal", "told_apart") and d["without"]:

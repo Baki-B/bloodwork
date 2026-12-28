@@ -38,7 +38,11 @@ def disguised_blanks(s):
         if k and k < c.filled:
             marks = sorted(np.flatnonzero(c.disguised), key=lambda i: -c.counts[i])
             polluted = sum(c.counts[i] for i in marks if np.isfinite(c.values[i])) >= 0.05 * c.filled  # -999 in every average
-            found.append([c.name, str(c.text(marks[0])), k, [str(c.text(i)) for i in marks], bool(polluted)])
+            most = np.max(c.values[~c.disguised & np.isfinite(c.values)], initial=0)
+            # 99999 next to 41310 may be the largest number that fits: "as much or more". 999 next to 87 is none, nor are 98 and 99
+            codes = [i for i in marks if np.isfinite(c.values[i])]
+            limit = [str(c.text(i)) for i in codes if c.values[i] == 10 ** len(f"{most:.0f}") - 1 and len(codes) == 1]
+            found.append([c.name, str(c.text(marks[0])), k, [str(c.text(i)) for i in marks], bool(polluted), limit])
     found.sort(key=lambda f: -f[2])
     return share(sum(f[2] for f in found), s.n * len(s.columns)), {"columns": found}
 

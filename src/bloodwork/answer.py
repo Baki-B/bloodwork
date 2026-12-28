@@ -10,6 +10,7 @@ import pandas as pd
 
 from .forest import grid, points, votes
 from .meaning import known_too_late
+from .names import words
 from .sample import LABEL, Column, Sample
 from .suspect import class_doubt, class_evidence, number_evidence, pointed, score
 from .table import share
@@ -18,6 +19,7 @@ ROWS = 3000  # rows and trees of the test model
 TREES = 80
 CLOSE = 2  # times as many when single rows are looked at. The judge in judge.json learnt from 160
 QUICK = 30_000  # rows that are enough to try every column alone
+SURE = 0.98  # a column that alone says so much of the answer is more than a strong one
 BLIND, DIM = (
     10,
     60,
@@ -39,7 +41,7 @@ def guess_target(s: Sample):
 
 class Target:
     def __init__(self, s: Sample, name: str):
-        self.s, self.name = s, name
+        self.s, self.name, self.perhaps = s, name, []  # perhaps: leaks that may be nothing but strong columns
         self.column = c = s.by_name[name]
         self.rows = np.flatnonzero((c.codes >= 0) & ~np.append(c.disguised, False)[c.codes])
         self.is_class = (not c.is_number) or c.distinct <= 2 or (c.is_whole and c.distinct <= 20 and c.distinct < 0.2 * c.n)
@@ -262,14 +264,16 @@ def answer_leak(t: Target):
     everything = sorted(((c, v) for c, v in t.told.items() if c not in t.leaks), key=lambda x: -x[1])
     if not everything:
         return None
-    ranked = [(c, v) for c, v in everything if t.s.notes.get(c, {}).get("known") != "before"]  # strong and honest, say the notes
+    # strong and honest: what the notes say is known before, and the date itself when the answer grows with the years
+    honest = {c.name for c in t.others if c.filled == c.n and not c.disguised.any() and dates_of(c) is not None}
+    ranked = [(c, v) for c, v in everything if t.s.notes.get(c, {}).get("known") != "before" and (v >= SURE or c not in honest)]
     level, found, how = 0, [], "strong"
     scores = [v for _, v in ranked] + [0.0]
     for m in range(1, min(4, len(scores))):  # a leak may come with its own twins
         if scores[m - 1] < (0.85 if m == 1 else 0.95):
             break
         if 1 - scores[m] >= 4 * max(1 - scores[m - 1], 1e-3):
-            level, found = 2 if scores[m - 1] >= 0.98 else 1, [n for n, _ in ranked[:m]]
+            level, found = 2 if scores[m - 1] >= SURE else 1, [n for n, _ in ranked[:m]]
     late = [(c, k, v) for c, (k, v) in t.afterwards.items() if v >= 0.9 and c not in found and c in dict(ranked) and t.k > 2]
     details = {"columns": [list(r) for r in everything[:3]]}
     if late and len(late) <= 3:
@@ -395,18 +399,36 @@ def _sameness(t, order):
 
 
 def sorted_answers(t):
-    """Is the file sorted by the answer? Then the last 20% is not a fair exam."""
+    """Is the file sorted by the answer? Then the last 20% is not a fair exam. In the order of time it is the only fair one."""
     v = _sameness(t, np.arange(len(t.y)))
     if v is None:
         return None
-    return v, {"fair": t.score(), "cut": t.score(order=np.arange(len(t.y), dtype=float))} if v > 0.3 else {}
+    if v <= 0.3:
+        return v, {}
+    for c in t.others:
+        when = dates_of(c)
+        if when is not None and np.isfinite(when[t.rows]).mean() >= 0.95 and len(np.unique(when[t.rows])) >= 5:
+            if abs(pd.Series(when[t.rows]).rank().corr(pd.Series(np.arange(len(t.y), dtype=float)))) >= 0.98:
+                return v, {"along": c.name}
+    return v, {"fair": t.score(), "cut": t.score(order=np.arange(len(t.y), dtype=float)), "number": not t.is_class}
 
 
 def dates_of(c: Column):
+    """The column as time: dates, years such as 2019 or 82, and days written as 20240131."""
     if c.dates:
         return c.scale()
-    whole = c.is_whole and c.distinct >= 3 and c.values[~c.disguised].min() >= 1500 and c.values[~c.disguised].max() <= 2200
-    return c.numbers() if whole and any(w in c.name.casefold() for w in ("year", "yıl", "jahr", "año", "ano", "année")) else None
+    if not c.is_whole or c.distinct < 3:
+        return None
+    v = c.values[~c.disguised]
+    if v.min() >= 19000101 and v.max() <= 21001231:
+        day = (v % 100 >= 1) & (v % 100 <= 31) & (v // 100 % 100 >= 1) & (v // 100 % 100 <= 12)
+        return c.numbers() if day.all() else None
+    long, short = v.min() >= 1500 and v.max() <= 2200, v.min() >= 40 and v.max() <= 99
+    named = short and "year" in words(c.name) or long and any(x in c.name.casefold() for x in YEAR)
+    return c.numbers() if named else None
+
+
+YEAR = ("year", "yr", "yıl", "jahr", "año", "ano", "année")
 
 
 def time_order(t):
@@ -472,7 +494,7 @@ def _is_id(c):
 
 def contradictions(t):
     """Rows that are equal in every column but have another answer. No model can get these right."""
-    cols = [c for c in t.others if c.name not in t.leaks and not c.is_label]
+    cols = [c for c in t.others if (c.name not in t.leaks or c.name in t.perhaps) and not c.is_label]
     if not cols:
         return None
     _, g = np.unique(t.s.row_keys(cols)[t.rows], return_inverse=True)
@@ -556,6 +578,8 @@ def unanswered_rows(t):
 
 def signal(t):
     """What the test model reaches. Near zero, the columns say nothing about the answer."""
+    if all(c.is_label for c in t.others):  # nothing to learn from
+        return None
     return t.score(), {"without": list(t.leaks)}
 
 
