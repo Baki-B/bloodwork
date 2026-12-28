@@ -147,7 +147,7 @@ newer, and nothing else. Nothing leaves your computer. A million rows take about
 ## Contributing
 
 A wrong verdict is the best thing you can send: a flag on something harmless, or a fault that went unnoticed.
-[CONTRIBUTING.md](CONTRIBUTING.md) says how, [CHANGELOG.md](CHANGELOG.md) what is new. Questions and ideas are welcome in the
-[discussions](https://github.com/Baki-B/bloodwork/discussions).
+[CONTRIBUTING.md](CONTRIBUTING.md) says how, [CHANGELOG.md](CHANGELOG.md) what is new. Questions and ideas are welcome as
+[issues](https://github.com/Baki-B/bloodwork/issues/new/choose) too.
 
 [MIT license](LICENSE). If you use bloodwork in research, GitHub shows a citation under “Cite this repository”.

@@ -6,8 +6,8 @@ Everybody is welcome here, whatever they know and wherever they come from. We ex
 - **Criticise the work, not the person.** Say what is wrong with the code or the claim, and why.
 - **Respect privacy.** Do not post other people's data, not even as an example.
 
-Insults, harassment, unwanted advances, and remarks about who somebody is instead of what they said have no place in issues,
-pull requests or discussions.
+Insults, harassment, unwanted advances, and remarks about who somebody is instead of what they said have no place in issues
+or pull requests.
 
 If something goes wrong, use *Report content* on the comment, or write to the maintainer in private through a
 [security advisory](https://github.com/Baki-B/bloodwork/security/advisories/new). Reports stay confidential. The maintainer may
