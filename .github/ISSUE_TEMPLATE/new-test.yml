@@ -1,0 +1,19 @@
+name: New test
+description: A fault in data that bloodwork should look for.
+labels: [new test]
+body:
+  - type: textarea
+    id: fault
+    attributes:
+      label: Which fault, and what damage does it do?
+    validations: { required: true }
+  - type: textarea
+    id: example
+    attributes:
+      label: Where have you seen it?
+      description: A public dataset that has it is ideal.
+    validations: { required: true }
+  - type: textarea
+    id: tell
+    attributes:
+      label: How could a program tell it from something harmless?

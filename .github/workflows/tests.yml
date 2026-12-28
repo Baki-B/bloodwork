@@ -1,0 +1,58 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: pip install ruff
+      - run: ruff check .
+      - run: ruff format --check .
+
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.10", "3.14"]
+        pandas: ["pandas"]
+        include:
+          - { os: ubuntu-latest, python: "3.10", pandas: "pandas==2.0.0 numpy<2 pyarrow<18" }
+          - { os: ubuntu-latest, python: "3.12", pandas: "pandas" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "${{ matrix.python }}" }
+      - run: pip install ".[parquet,excel]" pytest scikit-learn ${{ matrix.pandas }}
+      - run: python -m pytest -q
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: pip install build twine && python -m build && twine check --strict dist/*
+      - name: Install the wheel somewhere else and use it
+        run: |
+          pip install dist/*.whl
+          cd "$(mktemp -d)"
+          bloodwork --demo --html --repair > report.txt
+          grep -q "Answer leak" report.txt
+          python bloodwork-demo.repair.py

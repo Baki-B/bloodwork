@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/Baki-B/bloodwork/discussions
+    about: Ask how something works, or talk about an idea before it becomes an issue.
+  - name: Security problem
+    url: https://github.com/Baki-B/bloodwork/security/advisories/new
+    about: Please report it in private.

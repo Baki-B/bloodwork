@@ -1,0 +1,34 @@
+name: Wrong verdict
+description: The report flagged something harmless, or missed something real.
+labels: [verdict]
+body:
+  - type: markdown
+    attributes:
+      value: These reports are the most useful ones. Please do not paste private data. Column names and made-up rows are enough.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong?
+      options: [It flagged something that is fine, It missed something that is wrong, It found the right thing but explained it badly]
+    validations: { required: true }
+  - type: input
+    id: test
+    attributes:
+      label: Which test?
+      placeholder: Rows that break a rule
+  - type: textarea
+    id: said
+    attributes:
+      label: What did the report say, and what is true?
+    validations: { required: true }
+  - type: textarea
+    id: data
+    attributes:
+      label: Data that shows it
+      description: A link to a public dataset, a few made-up rows, or the output of `bloodwork FILE --ask`, which holds no rows of your table.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `bloodwork --version`, or "browser".
+    validations: { required: true }
