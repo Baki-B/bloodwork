@@ -1395,6 +1395,32 @@ def test_rows_without_a_name_are_not_one_person():
     assert "same_group" not in {x.test for x in check(d, "result").findings}
 
 
+def test_month_01_is_no_code(tmp_path):
+    def found(texts):
+        pd.DataFrame(texts | {"x": range(200)}).to_csv(tmp_path / "t.csv", index=False)
+        return [f[0] for f in check(tmp_path / "t.csv")["codes_as_numbers"].details["columns"]]
+
+    r = np.random.default_rng(10)
+    assert (
+        found({"month": [f"{i:02d}" for i in r.integers(1, 13, 200)], "fiber_g": [str(i) for i in r.integers(0, 10, 199)] + ["01"]}) == []
+    )
+    assert found({"dept": [f"{i:02d}" for i in r.integers(1, 96, 200)], "part": ["0", "00", "01", "1", "10"] * 40}) == ["dept", "part"]
+
+
+def test_how_a_column_belongs_to_one_answer():
+    r = np.random.default_rng(11)
+    y = r.choice(["won", "lost", "draw"], 600)
+    team = np.array([f"team {i}" for i in range(40)])
+    base = pd.DataFrame({"x": r.normal(size=600) + (y == "won"), "z": r.normal(size=600), "y": y})
+    say = lambda **k: check(base.assign(**k), "y").text().replace("\n    ", " ")
+    assert "winner: only blank where the answer is “draw”." in say(winner=np.where(y == "draw", None, r.choice(team, 600)))
+    assert "fee: only filled in where the answer is “lost”." in say(fee=np.where(y == "lost", r.normal(50, 9, 600), np.nan))
+    assert "fee: the same nearly everywhere, except where the answer is “lost”." in say(
+        fee=np.where(y == "lost", r.normal(50, 9, 600).round(1), 0)
+    )
+    assert "medal is “gold” where the answer is “won”, and nowhere else." in say(medal=np.where(y == "won", "gold", r.choice(team, 600)))
+
+
 def test_a_time_of_day_decides_nothing():
     r = np.random.default_rng(5)
     at = r.integers(0, 40, 900)

@@ -33,6 +33,7 @@ Fewer false alarms
 - Patients who were seen a second day do not break the rule that a patient has one day of admission.
 - A table with only a few different rows, such as treatment and sex, no longer contradicts itself. It is a summary of groups.
 - Rows without a name are not all one person.
+- Month `01` is no code that loses its zero, and neither is a single `01` that somebody typed among many `1`.
 - No question about zeros where the next values follow closely, such as years of school.
 - A file that is sorted by its answer is out of range, but no longer critical: one shuffle cures it. And nobody is told to shuffle a file that is in the order of time.
 - A strong column is no answer leak when the test model hardly misses it. The smell of a mushroom tells a lot, and the other columns know the rest.
@@ -63,6 +64,7 @@ Repairs
 - `12 lbs` in a column of kilograms is reported and never turned into 12. Up to now this only happened from 10% on.
 - Zeros are only removed where a zero is impossible, such as in a blood pressure. For a fare or a salary the script shows the line and leaves the decision to you. So it does with a 99999 that may be the largest number that fits.
 - The same column name twice, tables with row names of their own, and cells that hold lists get code that works.
+- A column that belongs to one answer is described as it is: only filled in there, only blank there, or one value there and nowhere else.
 - The report says that rows are counted from 0, and which line of the file that is.
 - Errors are one line that says what to do, not a traceback.
 

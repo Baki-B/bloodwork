@@ -404,13 +404,22 @@ def broken_letters(s):
     return len(found), {"columns": found}
 
 
+CALENDAR = {"month", "day", "hour", "minute", "min", "second", "sec", "week", "weekday", "mois", "jour", "heure", "monat", "tag", "stunde"}
+CALENDAR |= {"mes", "dia", "hora", "mese", "giorno", "ora", "ay", "gün", "gun", "saat", "dakika", "hafta", "mm", "dd", "hh"}
+
+
 def codes_as_numbers(s):
     """06100 becomes 6100 and a 19-digit number loses its last digits. Only the text shows it, so this looks at the text."""
     found = []
     for c in s.columns:
         if not c.is_whole or c.typed or c.written or c.strangers or not np.isfinite(c.values[c.disguised]).all():
             continue  # with a word in it, pandas keeps the column as text
-        zeros = next((t for t in c.texts if t[0] == "0" and len(t) > 1 and t.isdigit()), None)
+        led = [i for i, t in enumerate(c.texts) if t[0] == "0" and len(t) > 1 and t.isdigit()]
+        zeros = str(c.texts[led[0]]) if led else None
+        if led and c.values.max() < 60 and CALENDAR & set(words(c.name)):
+            continue  # month 01 is no other month than 1
+        if led and c.counts[led].sum() <= max(1, 0.01 * c.filled) and {str(int(c.texts[i])) for i in led} <= set(c.texts):
+            continue  # a single 01 among many 1: somebody typed a number
         plus = None if zeros else next((t for t in c.texts if t[0] == "+" and len(t) > 7 and t[1:].isdigit()), None)
         if zeros or plus:
             t = zeros or plus

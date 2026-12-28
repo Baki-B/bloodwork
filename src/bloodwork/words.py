@@ -348,7 +348,10 @@ SAY = {
         "leak_one": "{c} alone gives away {pct} of the answer.",
         "leak_all": "{c} alone gives away the whole answer.",
         "leak_more": "{list}: each one gives away the answer almost alone.",
-        "leak_after": "{c} is only filled in, or only differs, where the answer is {v}.",
+        "leak_filled": "{list}: only filled in where the answer is {v}.",
+        "leak_differs": "{list}: the same nearly everywhere, except where the answer is {v}.",
+        "leak_empty": "{list}: only blank where the answer is {v}.",
+        "leak_only": "{c} is {x} where the answer is {v}, and nowhere else.",
         "leak_blank": "It is only filled in for one of the answers.",
         "with": "A test model scores {a} of 100 with it and {b} without it.",
         "with_many": "A test model scores {a} of 100 with them and {b} without them.",
@@ -465,7 +468,10 @@ SAY = {
         "leak_one": "{c} tek başına cevabı {pct} oranında ele veriyor.",
         "leak_all": "{c} tek başına cevabın tamamını ele veriyor.",
         "leak_more": "{list}: her biri cevabı neredeyse tek başına ele veriyor.",
-        "leak_after": "{c} yalnızca cevabın {v} olduğu satırlarda dolu ya da farklı.",
+        "leak_filled": "{list}: yalnızca cevabın {v} olduğu satırlarda dolu.",
+        "leak_differs": "{list}: neredeyse her yerde aynı, yalnızca cevabın {v} olduğu satırlarda farklı.",
+        "leak_empty": "{list}: yalnızca cevabın {v} olduğu satırlarda boş.",
+        "leak_only": "{c}: cevabın {v} olduğu satırlarda {x}, başka hiçbir yerde değil.",
         "leak_blank": "Yalnızca cevaplardan birinde dolu.",
         "with": "Deneme modeli bununla 100 üzerinden {a}, bunsuz {b} puan alıyor.",
         "with_many": "Deneme modeli bunlarla 100 üzerinden {a}, bunlarsız {b} puan alıyor.",
@@ -833,7 +839,9 @@ def _tell(r, lang, target):
     if t == "answer_leak":
         f = d["found"]
         first = (
-            say["leak_after"].format(c=f[0], v=q(d["class"]))
+            say[
+                ("leak_empty" if d["turned"] else "leak_filled") if d["usual"] is None else "leak_only" if d["turned"] else "leak_differs"
+            ].format(c=f[0], list=", ".join(d["same"]), v=q(d["class"]), x=q(d["usual"]))
             if d["how"] == "afterwards"
             else say["leak_all" if r.value >= 0.995 else "leak_one"].format(c=f[0], pct=p(r.value))
             if len(f) == 1

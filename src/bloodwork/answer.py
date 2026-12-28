@@ -209,9 +209,10 @@ class Target:
 
     @cached_property
     def afterwards(self):
-        """Columns that are blank, zero or always the same outside one class, and filled inside it: written down after the outcome.
+        """Columns that are blank, zero or always the same outside one class, and filled inside it, or the other way round: written down
+        after the outcome.
 
-        {column: (class, how exactly the two agree)}"""
+        {column: (class, how exactly the two agree, is it the usual value that belongs to the class)}"""
         out = {}
         if not self.is_class:
             return out
@@ -225,7 +226,7 @@ class Target:
                 rest = (inside.sum() - inside[k]) / max(len(self.y) - sizes[k], 1)
                 fit = abs(inside[k] / sizes[k] - rest)
                 if fit > out.get(c.name, (0, 0))[1]:
-                    out[c.name] = (int(k), float(fit))
+                    out[c.name] = (int(k), float(fit), bool(inside[k] / sizes[k] > rest))
         return out
 
 
@@ -289,19 +290,26 @@ def answer_leak(t: Target):
             break
         if 1 - scores[m] >= 4 * max(1 - scores[m - 1], 1e-3):
             level, found = 2 if scores[m - 1] >= SURE else 1, [n for n, _ in ranked[:m]]
-    late = [(c, k, v) for c, (k, v) in t.afterwards.items() if v >= 0.9 and c not in found and c in dict(ranked) and t.k > 2]
+    late = [(c, k, turned) for c, (k, v, turned) in t.afterwards.items() if v >= 0.9 and c not in found and c in dict(ranked) and t.k > 2]
     details = {"columns": [list(r) for r in everything[:3]]}
     if late and len(late) <= 3:
         found += [c for c, _, _ in late]
         level = max(level, 1)
         if len(found) == len(late):
             how = "afterwards"
-            details["class"] = t.labels[late[0][1]]
+            c, k, turned = late[0]
+            usual = np.bincount(t.s.by_name[c].codes[t.rows] + 1).argmax() - 1
+            details |= {"class": t.labels[k], "turned": turned, "usual": None if usual < 0 else str(t.s.by_name[c].text(usual))}
+            details["same"] = [
+                a
+                for a, b, other in late
+                if (b, other) == (k, turned) and (np.bincount(t.s.by_name[a].codes[t.rows] + 1).argmax() == 0) == (usual < 0)
+            ]
     if found:
         blank = t.s.by_name[found[0]]
-        same = np.bincount(blank.codes[t.rows] + 1).argmax() == 0
+        same, seen = np.bincount(blank.codes[t.rows] + 1).argmax() == 0, t.afterwards.get(found[0], (0, 0, False))
         details |= {
-            "blank": bool(same and t.afterwards.get(found[0], (0, 0))[1] >= 0.9),
+            "blank": bool(same and seen[1] >= 0.9 and (t.k == 2 or not seen[2])),
             "with": t.score(),
             "without": t.score(without=found),
         }
