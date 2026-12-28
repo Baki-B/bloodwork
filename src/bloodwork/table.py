@@ -440,6 +440,9 @@ def date_trouble(s):
             found.append([c.name, "impossible", c.texts[d.impossible[0]], len(d.impossible), d.day_first])
         if d.both_orders:
             found.append([c.name, "order", d.both_orders[0], 0, d.day_first])
+        if d.century:
+            i = max(d.century, key=lambda i: c.counts[i])
+            found.append([c.name, "century", c.texts[i], int(c.counts[d.century].sum()), int((d.when[i] - 32) // 372) + 100])
         if len(styles) > 1:
             found.append([c.name, "styles", [a for a, _ in styles], styles[1][1], d.day_first])
     return len({f[0] for f in found}), {"columns": found}

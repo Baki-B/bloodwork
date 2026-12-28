@@ -295,6 +295,7 @@ SAY = {
         "impossible": "{c} has {v}, a day that does not exist",
         "order": "in {c} the day comes first in some rows and the month in others",
         "styles": "{c} is written in {n} ways: {v}",
+        "century": "{c} has {v}, and pandas takes that for the year {y}",
         "variant": "{a} next to {b}",
         "spaces": "{a} with other spaces in it",
         "typo": "{a} next to {b} (a typing error?)",
@@ -408,6 +409,7 @@ SAY = {
         "impossible": "{c} sütununda {v} var, böyle bir gün yok",
         "order": "{c} sütununda bazı satırlar günle, bazıları ayla başlıyor",
         "styles": "{c} {n} ayrı biçimde yazılmış: {v}",
+        "century": "{c} sütununda {v} var, pandas bunu {y} yılı sanır",
         "variant": "{a} ile {b}",
         "spaces": "{a}, arasındaki boşluk farklı",
         "typo": "{a} ile {b} (yazım hatası mı?)",
@@ -758,7 +760,7 @@ def _tell(r, lang, target):
         return _capital(say[t].format(list=some(said)))
     if t == "date_trouble":
         return _capital(
-            some(say[kind].format(c=c, v=", ".join(x) if isinstance(x, list) else q(x), n=len(x)) for c, kind, x, _, _ in d["columns"])
+            some(say[kind].format(c=c, v=", ".join(x) if isinstance(x, list) else q(x), n=len(x), y=y) for c, kind, x, _, y in d["columns"])
             + "."
         )
     if t == "spelling_variants":

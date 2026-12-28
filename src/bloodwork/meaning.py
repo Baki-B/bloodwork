@@ -63,6 +63,10 @@ NEVER_ZERO = set(
     "height weight length width thickness mass bmi pressure bp glucose cholesterol chol insulin pulse heartbeat hemoglobin haemoglobin population "
     "boy boyu kilo ağırlık agirlik uzunluk genişlik genislik kalınlık tansiyon glikoz şeker kolesterol insülin nabız nabiz nüfus nufus".split()
 )
+AHEAD = set(
+    "due end ends ending expiry expires expiration deadline plan planned scheduled schedule target next maturity valid until to forecast estimated expected renewal "
+    "warranty retirement completion finish bitiş son vade planlanan beklenen geçerlilik".split()
+)
 FLAGS = 3  # so few different values are a code, not a measurement
 SOFT = {"age", "year", "size", "count", "money"}  # these names are used for other things too: a wage may be the logarithm of a wage
 
@@ -125,8 +129,26 @@ def _fits(c, names):
         known = "year", None, known[2]
     bad = outside(c, *known[1:])
     k = int(c.counts[bad].sum())
-    fine = k <= max(3, 0.02 * c.filled) and k <= 0.05 * c.filled and (not k or known[0] not in SOFT or _apart(c, bad, *known[1:]))
+    sure = known[0] not in SOFT or known[0] == "count" and c.is_whole  # -1 and -2 pieces lie right beside 1 and 2, and mean a return
+    fine = k <= max(3, 0.02 * c.filled) and k <= 0.05 * c.filled and (not k or sure or _apart(c, bad, *known[1:]))
     return (known, bad) if fine else (None, None)
+
+
+def _not_yet(c):
+    """Days that have not come yet: any in a date of birth, those more than three years ahead in other dates, unless the name speaks
+    of a plan. When many lie far ahead, somebody has turned 1946 into 2046."""
+    w, t = words(c.name), date.today()
+    now, when = t.year * 372 + t.month * 31 + t.day, np.where(c.disguised, np.nan, c.dates.when)
+    if any(x in EVENT for x in w):
+        tries = [(when > now + 1, 0.02)]
+    elif any(x in AHEAD for x in w):
+        return None, None
+    else:
+        tries = [(when > now + 3 * 372, 0.02), (when > now + 15 * 372, 0.5)]
+    for bad, most in tries:
+        if 0 < c.counts[bad].sum() <= max(3, most * c.filled):
+            return ("future", None, None), bad
+    return None, None
 
 
 def impossible_values(s):
@@ -134,10 +156,8 @@ def impossible_values(s):
     found, names = [], {x for c in s.columns for x in words(c.name)}
     for c in s.columns:
         note = s.notes.get(c.name, {})
-        if c.dates and any(w in EVENT for w in words(c.name)):
-            t = date.today()
-            bad = np.where(c.disguised, np.nan, c.dates.when) > t.year * 372 + t.month * 31 + t.day + 1
-            kind = ("future", None, None) if 0 < c.counts[bad].sum() <= max(3, 0.02 * c.filled) else None
+        if c.dates:
+            kind, bad = _not_yet(c)
         elif c.is_number and ("lowest" in note or "highest" in note):
             kind = "notes", note.get("lowest"), note.get("highest")
             bad = outside(c, *kind[1:])

@@ -206,7 +206,12 @@ def code(r, sample, target=None, gone=None, converted=False):
             for c in dict.fromkeys(f[0] for f in d["columns"] if f[1] != "excel")
             if len(column[c].dates.styles) == 1 or "Dec-24" not in column[c].dates.styles
         ]
-        return "\n".join(f"df[{c!r}] = pd.to_datetime(df[{c!r}], {column[c].dates.told})" for c in names)
+        out = []
+        for x, dates in ((f"df[{c!r}]", column[c].dates) for c in names):
+            out.append(f"{x} = pd.to_datetime({x}, {dates.told})")
+            if dates.century:
+                out.append(f"{x} = {x}.mask({x} > pd.Timestamp.now(), {x} - pd.DateOffset(years=100))")
+        return "\n".join(out)
     if t == "spelling_variants":
         out, many = [], []
         for name, changes, _, typos in d["columns"]:

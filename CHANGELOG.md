@@ -25,7 +25,8 @@ Fewer false alarms
 
 - `CAFÉ’S`, `NESTLÉ®` and `l’éclat` are not broken, although their letters would also make a word in another alphabet. In 0.3.0 the repair could have spoiled them.
 - Numbers that are names, such as the number of a volcano, have no stray and no capped values. And `paid`, `grid` or `covid` are no longer taken for names because they end in `id`.
-- A song may be called “Empty”, an album “?”, and a province Nan.
+- A song may be called “Empty”, an album “?”, a province Nan, and an airport UNK.
+- Rows that only differ in their number, such as two postcodes of one town, are out of range but not critical, unless a model is to learn from them.
 - Two columns of numbers are only called twins when one rises with the other. The latitude and longitude of ten towns are not.
 - No question about zeros where the next values follow closely, such as years of school.
 - A file that is sorted by its answer is out of range, but no longer critical: one shuffle cures it. And nobody is told to shuffle a file that is in the order of time.
@@ -37,6 +38,8 @@ New
 - Two units in one column of numbers are noticed although nothing says so: “189 of 1,600 values in glucose look like the others divided by 18” are mmol/l among mg/dl.
 - The test model knows the hour, the weekday and the month of a date, so energy, traffic and sales get the points they deserve. It says so when there are sentences that it cannot read.
 - A grade that was cut from the points is an answer leak in small tables too.
+- `2/23/37` is 1937, and pandas takes it for 2037. The report says so and the script turns it back. A film that was released in 2046 is an impossible value, as is a launch in 2918.
+- Pieces below zero are reported when they are few: they may have been sent back.
 - `NA` among codes of countries is Namibia, among those of continents North America, and pandas reads it as a blank. Excel: `25-Jun` among other texts was `6-25` once, and `2-Sep` the gene SEPT2.
 - `--ignore duplicate_rows` accepts a finding that you have looked at, so that `--strict` can pass.
 - Months without a day (`2024-12`, `Dec 2024`, `Dec-24`, `12/2024`), days as `20241231` and years as `82` are time as well.

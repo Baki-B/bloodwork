@@ -153,7 +153,9 @@ def _judge(test, v, d, p90):
     if test in FOUND:
         return HIGH if v else NORMAL, None
     if test in ("duplicate_rows", "shared_rows"):
-        return (CRITICAL if v >= 0.05 else HIGH) if d["copies"] else NORMAL, None
+        # rows that only differ in their number may be two things that look alike, such as two postcodes of one town
+        numbered = bool(d.get("ignored")) and "met" not in d
+        return (CRITICAL if v >= 0.05 and not numbered else HIGH) if d["copies"] else NORMAL, None
     if test in ("answer_leak", "class_balance"):
         return d["level"], 0.9 if test == "class_balance" else None
     if test in ("same_group", "time_order"):  # points lost in an honest exam

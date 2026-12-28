@@ -130,6 +130,7 @@ MONEY = set("usd eur gbp try tl dollar euro lira".split())
 SIZES = {"k", "m", "mn", "mio", "b", "bn", "million", "billion"}  # €1.2M next to €900K
 GROUPED = re.compile(r"-?\d{1,3}(['\s\u00a0\u202f]\d{3})+([.,]\d+)?")  # 1'200'000 and 1 200 000, but 5'4 is a height
 CODED = re.compile(r"(?=.*\d)[^\W_]{0,6}[-_./ ]?[\w.\-/]{1,12}")  # A12, 16b, v1, 2.x, 1.2.3
+CAPITALS = re.compile(r"[A-Z0-9]{2,5}")
 EXACT = 2.0**53  # above this, two different whole numbers can be the same float
 
 
@@ -205,6 +206,9 @@ class Column:
                     "Null",
                     "Nil",
                 )
+        if self.distinct >= 100 and sum(bool(CAPITALS.fullmatch(t)) for t in some) >= 0.9 * len(some):
+            for i in np.flatnonzero(self.disguised & (self.counts <= 3)):  # NAN is the airport of Nadi, and UNK that of Unalakleet
+                self.disguised[i] = not CAPITALS.fullmatch(self.texts[i])
         real = self.filled - self.counts[self.disguised].sum()
         plain = np.isfinite(self.values)
         self.is_number = bool(real > 0 and self.counts[plain].sum() >= 0.8 * real)

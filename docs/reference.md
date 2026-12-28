@@ -33,7 +33,7 @@ the 192 benchmark files the rows are sorted by the answer, and that still spoils
 | Emptiest column * | over 50% blank. Past half, most of a filled column is invented |
 | Disguised blanks | `?`, `n.a.`, `unknown` and their relatives in ten languages, also with a space around them. -999, 99, 98 and other survey codes when they repeat and stand far away from all other values. Dates such as 1900-01-01 when they repeat and lie years away from the rest. Critical when numbers that mean "no value" make up 5% of a column |
 | Suspicious zeros | two or more zeros in a column where every other value starts far above zero. The repair removes them only where nothing can be 0, such as a height or a blood pressure, and asks about the others |
-| Repeated rows * | when there are more than twice as many equal rows as coincidence explains, see below. Critical from 5% |
+| Repeated rows * | when there are more than twice as many equal rows as coincidence explains, see below. Critical from 5%, unless the rows have numbers of their own and there is no answer column |
 
 ### Columns
 
@@ -42,14 +42,14 @@ the 192 benchmark files the rows are sorted by the answer, and that still spoils
 | Columns that never change | one value, or none |
 | Twin columns | the same groups under other names, the same order of size (rank correlation of 0.997), or equal in nearly every row |
 | Numbers mixed with text | at least 80% numbers with words between them, numbers written like `$1,200`, `45%`, `3,14` or `12 kg`, or more than one unit in a column, such as `1 kg` and `100 lbs` |
-| Codes read as numbers | leading zeros, a leading `+`, or more digits than a float can hold |
-| Muddled dates | days that do not exist, day first in some rows and month first in others, two ways of writing. Months such as `2024-12` or `Dec-24` are dates too |
+| Codes read as numbers | leading zeros, a leading `+`, or more digits than a float can hold. `NA` among codes of countries or continents, which pandas takes for a blank |
+| Muddled dates | days that do not exist, day first in some rows and month first in others, two ways of writing. `2/23/37`, which pandas takes for 2037. `25-Jun` among other texts, which Excel has made of `6-25`. Months such as `2024-12` or `Dec-24` are dates too |
 | One word, many spellings | differences in capitals, spaces and hyphens. Two swapped letters. One wrong or missing letter when the word is rare and the right one at least 30 times as common |
 | Broken letters | text that turns into proper text when the wrong alphabet is undone, and `�` |
 | Untidy column names | spaces in front, behind or doubled, which the screen does not show |
 | Impossible values | what the meaning of the column rules out, see below |
 | Rows that break a rule | up to 2 of 100 rows break a rule that all others keep, see below |
-| Stray values | a gap in front of the last values that is far too wide for the tail of the column, on the plain scale and on the scale of ratios, so that incomes and city sizes are left alone. Numbers that are names, such as an `id`, are not looked at |
+| Stray values | a gap in front of the last values that is far too wide for the tail of the column, on the plain scale and on the scale of ratios, so that incomes and city sizes are left alone. A group of values that has the same distribution as the others, only 18, 100 or 1,000 times smaller or larger: two units in one column. Numbers that are names, such as an `id`, are not looked at |
 | Values cut off at a limit | the highest or lowest value is at least three times as common as any of the ten next to it (0.5% of the rows), or ten times. Not for numbers that are names |
 | Personal data | columns of e-mail addresses, credit card, bank account, identity or phone numbers, recognised by their check digits and form. E-mail addresses inside longer texts |
 
@@ -91,7 +91,7 @@ month, an hour, a year, a humidity, a pH, a size, a count or an amount of money 
 other languages) and at least 98% of its values are possible ones. Ages lie between 0 and 123, years between 1000 and 2100, prices,
 sizes and counts are not negative. Names such as `age_group`, `price_change` or `log_wage` mean something else and are left alone, and
 so is a column whose values run over the limit without a gap: there the name was misunderstood. A date of birth, admission or
-purchase does not lie in the future.
+purchase does not lie in the future, and no other date more than three years ahead, unless its name speaks of a plan or an end.
 
 **The rows say which rules they keep.** bloodwork looks for four kinds:
 

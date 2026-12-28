@@ -23,7 +23,7 @@ from bloodwork.letters import unbreak
 from bloodwork.names import words as words_of
 from bloodwork.repair import code, reading
 from bloodwork.sample import Sample
-from bloodwork.words import NAMES, READ, SAY, UI, WHY, tell
+from bloodwork.words import NAMES, READ, SAY, UI, WHY, tell, why
 
 N = 1000
 
@@ -1320,6 +1320,21 @@ def test_north_america_is_no_blank(tmp_path):
     assert "it is North America" in " ".join(check(tmp_path / "t.csv").text().split())
 
 
+def test_airports_may_be_called_nan():
+    r = np.random.default_rng(0)
+    codes = ["".join(x) for x in r.choice(list("ABCDEFGHIJKLMNOPQRSTUVWXYZ"), (400, 3))] + ["NAN", "UNK"]
+    assert not check(pd.DataFrame({"iata": codes, "n": range(402)})).sample.columns[0].disguised.any()
+
+
+def test_pieces_that_were_sent_back():
+    d = clean()
+    d["quantity"] = np.random.default_rng(1).integers(1, 30, N)
+    d.loc[rows(d), "quantity"] *= -1
+    report = check(d, "left")
+    assert report["impossible_values"].details["columns"][0][0] == "quantity"
+    assert why(report["impossible_values"], "en").endswith(SAY["en"]["refund"])
+
+
 def test_songs_may_be_called_empty():
     songs = [f"Song {i % 700}" for i in range(2000)] + ["Empty", "?", "unknown", "n/a"]
     c = check(pd.DataFrame({"song": songs, "n": range(2004)})).sample.by_name["song"]
@@ -1482,6 +1497,28 @@ def test_sentences_are_not_read_and_the_report_says_so():
     said = [" ".join(r.choice(["we", "met", "at", "noon", "and", "left", "early"], 9)) for _ in range(300)]
     d = pd.DataFrame({"note": said, "x": r.normal(size=300), "y": r.integers(0, 2, 300)})
     assert "cannot read sentences (note)" in check(d, "y").text() and "sentences" not in check(d).text().replace("Teach", "")
+
+
+@pytest.mark.parametrize("write", ["%m/%d/%y", "%d.%m.%y", "%b-%y", "%d-%b-%y"])
+def test_a_year_with_two_digits(write):
+    when = pd.Series(pd.date_range("1931-05-13", "1999-10-20", periods=200)).dt.floor("D")
+    d = pd.DataFrame({"signed": when.dt.strftime(write), "x": range(200)})
+    report = check(d)
+    kinds = [f[1] for f in report["date_trouble"].details["columns"]]
+    assert kinds == ["century"] and "pandas takes that for the year 20" in " ".join(report.text().split())
+    space = {"df": d.copy(), "pd": pd}
+    exec(code(report["date_trouble"], report.sample), space)
+    assert (space["df"]["signed"].dt.year == when.dt.year).all()
+
+
+def test_days_that_have_not_come_yet():
+    when = pd.Series(pd.date_range("1950-01-01", "2023-01-01", periods=300)).dt.strftime("%Y-%m-%d")
+    film = when.where(when > "1956", (when.str[:4].astype(int) + 100).astype(str) + when.str[4:])  # 1950 as 2050
+    launch = when.copy()
+    launch[7] = "2918-10-11"
+    d = pd.DataFrame({"release_date": film, "launch": launch, "contract_end": launch, "x": range(300)})
+    found = {f[0]: f for f in check(d)["impossible_values"].details["columns"]}
+    assert set(found) == {"release_date", "launch"} and found["release_date"][4] == (film > "2030").sum() and found["launch"][4] == 1
 
 
 def test_a_month_has_no_day_to_compare():

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import calendar
 import re
+from datetime import date
 
 import numpy as np
 
@@ -87,6 +88,8 @@ class Dates:
         self.day_first = any(day_first[s] and s in self.styles for s in day_first)
         self.when = np.full(len(texts), np.nan)
         self.impossible, self.placeholder = [], np.zeros(len(texts), bool)
+        self.century = []  # 2/23/37 is 1937, as 2037 has not come yet. Pandas takes everything up to 68 for this century
+        this = date.today().year % 100
         for i, f in enumerate(found):
             if f is None:
                 continue
@@ -106,13 +109,17 @@ class Dates:
                 y, m, d = int(c), int(b), int(a)
                 if not day_first[style] or style in self.both_orders and m > 12:
                     m, d = d, m
-            y += 0 if y > 99 or len(str(c)) == 4 or style == "2024-12-31" else 2000 if y < 50 else 1900
+            short = y <= 99 and len(str(c)) < 4 and style != "2024-12-31"
+            old = short and this + 1 < y <= 68
+            y += 0 if not short else 2000 if y <= this + 1 else 1900
             if not (1 <= m <= 12 and 1 <= d <= (calendar.monthrange(y, m)[1] if 1 <= y <= 9999 else 31)):
                 self.impossible.append(i)
                 continue
             clock = sum(int(x or 0) / k for x, k in zip(time, (24, 1440, 86400)))
             self.when[i] = y * 372 + m * 31 + d + min(clock, 0.99999)
             self.placeholder[i] = (y, m, d) in PLACEHOLDERS
+            if old:
+                self.century.append(i)
         self.share = sum(self.styles.values()) / max(int(np.sum(counts)), 1)
         self.monthly = set(self.styles) <= {"2024-12", "12/2024", "Dec 2024", "Dec-24"}
         self.rises = bool((np.diff(self.when[np.argsort(np.asarray(texts, str))]) >= 0).all())  # does sorting the texts sort the dates?
