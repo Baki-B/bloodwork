@@ -4,8 +4,8 @@ The text is read before pandas gets a chance to interpret it. Leading zeros, "?"
 
 from __future__ import annotations
 
-import errno
 import csv
+import errno
 import gzip
 import json
 import re
