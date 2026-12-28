@@ -1259,7 +1259,7 @@ def test_layout_of_nothing():
 
 def test_the_same_name_twice():
     d = pd.DataFrame(np.c_[np.arange(60) % 7, np.ones(60), np.arange(60) % 5], columns=["a", "b", "a"])
-    space = {"df": d.assign(**{"b": 1})}
+    space = {"df": d.assign(b=1)}
     exec(check(d).script().replace("df.to_csv", "#"), space)
     assert list(space["df"].columns) == ["a", "a (2)"]
 
@@ -1272,9 +1272,9 @@ def test_rows_are_called_by_their_own_names():
         (np.arange(N) + 100, "df.loc[[105], ['pay']]"),
         (np.zeros(N, int), "df[['pay']].iloc[[5]]"),
     ):
-        report = check(d.set_index(index), "left")
-        assert line in report.text()
-        assert (d.set_index(index).pipe(lambda df: eval(line)) == 9e9).all(axis=None)
+        named = d.set_index(index)
+        assert line in check(named, "left").text()
+        assert (eval(line, {"df": named}) == 9e9).all(axis=None)
 
 
 def test_whatever_pandas_can_turn_into_a_table():

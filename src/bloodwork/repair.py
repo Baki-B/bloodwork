@@ -62,7 +62,7 @@ def reading(sample, codes=(), name=None):
     }[sample.names]
     if sample.path is None:
         return names
-    told = {**sample.told, **({"dtype": {c: "str" for c in codes}} if codes else {})}
+    told = {**sample.told, **({"dtype": dict.fromkeys(codes, "str")} if codes else {})}
     call = f"df = pd.{sample.reader}({name or sample.name!r}" + "".join(f", {k}={v!r}" for k, v in told.items()) + ")"
     return "\n".join(x for x in (call, names) if x)
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bloodwork"
-version = "0.3.0"
+dynamic = ["version"]
 description = "A blood test for datasets: what is out of range, why it matters, and the code that repairs it."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -25,13 +25,14 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Scientific/Engineering :: Information Analysis",
+    "Typing :: Typed",
 ]
 dependencies = ["pandas>=2.0", "numpy>=1.22"]
 
 [project.optional-dependencies]
 parquet = ["pyarrow"]
-excel = ["openpyxl"]
-dev = ["pytest", "ruff", "scikit-learn", "pyarrow", "openpyxl"]
+excel = ["openpyxl", "xlrd"]
+dev = ["pytest", "ruff", "scikit-learn", "polars", "pyarrow", "openpyxl", "xlrd"]
 
 [project.urls]
 Homepage = "https://baki-b.github.io/bloodwork/"
@@ -46,18 +47,27 @@ bloodwork = "bloodwork.__main__:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.dynamic]
+version = { attr = "bloodwork.__version__" }
+
 [tool.setuptools.package-data]
-bloodwork = ["reference.json", "judge.json"]
+bloodwork = ["reference.json", "judge.json", "py.typed"]
 
 [tool.pytest.ini_options]
+minversion = "7"
 testpaths = ["tests"]
+addopts = ["-ra", "--strict-config", "--strict-markers"]
+xfail_strict = true
 
 [tool.ruff]
 line-length = 140
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "W", "I", "UP", "RUF100"]
-ignore = ["E731"]
+select = ["E4", "E7", "E9", "F", "W", "I", "UP", "B", "C4", "PIE", "S", "RUF100"]
+ignore = ["E731", "B905"]
+
+[tool.ruff.lint.per-file-ignores]
+"{tests,tools,audit}/*" = ["S"]
 
 [tool.ruff.format]
 exclude = ["*.md"]

@@ -115,16 +115,16 @@ def answers(d):
         _, X, category = t._grid
         y = t.y[t.pick]
         if len(X) >= 3 and (d["target"] or 20 <= points(ask(X, category, y, t.k, 1, 40), np.ones(len(y), bool), y, t.k) <= 99.7):
-            out[kind] = dict(
-                name=d["repo"] + "/" + d["name"],
-                bench=bool(d["target"]),
-                kind=kind,
-                X=X,
-                category=category,
-                y=y,
-                k=t.k,
-                values=None if t.is_class else t.values[t.pick],
-            )
+            out[kind] = {
+                "name": d["repo"] + "/" + d["name"],
+                "bench": bool(d["target"]),
+                "kind": kind,
+                "X": X,
+                "category": category,
+                "y": y,
+                "k": t.k,
+                "values": None if t.is_class else t.values[t.pick],
+            }
     return list(out.values())
 
 
@@ -183,18 +183,18 @@ def runs(d):
                 doubt = class_doubt(v, y) if k else np.abs(ranks - v[:, 0])
                 keep = doubt >= 0.2
                 out.append(
-                    dict(
-                        name=t["name"],
-                        bench=t["bench"],
-                        kind=t["kind"],
-                        use=use,
-                        how=how,
-                        dose=dose,
-                        wrong=int(wrong.sum()),
-                        doubt=doubt[keep].astype(np.float32),
-                        hit=wrong[keep],
-                        evidence=class_evidence(v, y, k) if k else number_evidence(v[:, 0], ranks),
-                    )
+                    {
+                        "name": t["name"],
+                        "bench": t["bench"],
+                        "kind": t["kind"],
+                        "use": use,
+                        "how": how,
+                        "dose": dose,
+                        "wrong": int(wrong.sum()),
+                        "doubt": doubt[keep].astype(np.float32),
+                        "hit": wrong[keep],
+                        "evidence": class_evidence(v, y, k) if k else number_evidence(v[:, 0], ranks),
+                    }
                 )
     return out
 

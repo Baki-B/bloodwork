@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from functools import cached_property
+from functools import cached_property, partial
 
 import numpy as np
 import pandas as pd
@@ -161,10 +161,8 @@ class Target:
             x = c.scale() if self.is_class and self.k <= 20 and c.distinct > 2 else None
             if x is not None:
                 x = x[self.rows[self.quick]]
-                out[c.name] = max(
-                    out[c.name],
-                    self.tell(lambda learn: _cut_by_answer(np.where(np.isfinite(x), x, -np.inf), self.y[self.quick], self.k, learn), 9),
-                )
+                x = np.where(np.isfinite(x), x, -np.inf)
+                out[c.name] = max(out[c.name], self.tell(partial(_cut_by_answer, x, self.y[self.quick], self.k), 9))
         return out
 
     def _bins(self, c: Column, most=64):

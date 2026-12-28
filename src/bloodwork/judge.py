@@ -162,7 +162,7 @@ def _judge(test, v, d, p90):
     if test == "told_apart":
         return _steps(v, d["limit"], max(50, d["limit"])), d["limit"]
     if test == "sorted_answers":
-        return _steps(d["fair"] - d["cut"], 10, 25) if "cut" in d else NORMAL, None
+        return _steps(d["fair"] - d["cut"], 10, None) if "cut" in d else NORMAL, None  # shuffling cures it
     if test == "contradictions":
         return _steps(v, 0.05, 0.2), 0.05
     if test == "drift":
@@ -172,6 +172,11 @@ def _judge(test, v, d, p90):
     if test == "signal":
         return HIGH if v < 5 else NORMAL, 5
     raise KeyError(test)
+
+
+def _place(grid, v, side):
+    """Which share of the public datasets lies below this value?"""
+    return float(np.searchsorted(grid, v, side=side) / len(grid))
 
 
 def judge(measured: dict) -> list[Result]:
@@ -186,13 +191,9 @@ def judge(measured: dict) -> list[Result]:
             level, limit = _judge(test, value, details, grid[180] if grid else 1.0)
             r = Result(test, panel, value, details, level, limit, found_in=entry.get("found_in"))
             if grid and entry["datasets"] >= 50 and test not in FOUND:
-
-                def place(v, side):
-                    return float(np.searchsorted(grid, v, side=side) / len(grid))
-
-                r.below = place(value, "left")
+                r.below = _place(grid, value, "left")
                 if limit is not None:
-                    r.normal = (place(limit, "left"), 1.0) if r.low else (0.0, place(limit, "right"))
+                    r.normal = (_place(grid, limit, "left"), 1.0) if r.low else (0.0, _place(grid, limit, "right"))
             out.append(r)
     return out
 

@@ -3,7 +3,7 @@
 [![tests](https://github.com/Baki-B/bloodwork/actions/workflows/tests.yml/badge.svg)](https://github.com/Baki-B/bloodwork/actions/workflows/tests.yml)
 [![release](https://img.shields.io/github/v/release/Baki-B/bloodwork)](https://github.com/Baki-B/bloodwork/releases)
 ![python](https://img.shields.io/badge/python-3.10%20to%203.14-blue)
-[![license](https://img.shields.io/github/license/Baki-B/bloodwork)](LICENSE)
+[![license](https://img.shields.io/github/license/Baki-B/bloodwork)](https://github.com/Baki-B/bloodwork/blob/main/LICENSE)
 
 **A blood test for datasets.** Hand in a table, get a lab report: what is out of range, why it matters, and the code that repairs it.
 
@@ -15,7 +15,7 @@ bloodwork --demo                                    # a made-up hospital table w
 bloodwork hotels.csv --target is_canceled --html    # your table, and the column you want to predict
 ```
 
-<p align="center"><img src="docs/report.png" width="560" alt="Report for the hotel bookings data: 4 critical, 3 out of range, 22 normal"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/Baki-B/bloodwork/main/docs/report.png" width="560" alt="Report for the hotel bookings data: 4 critical, 3 out of range, 22 normal"></p>
 
 ## What it says about well-known data
 
@@ -54,7 +54,7 @@ An age of 640 is only a number until somebody knows that it is an age. bloodwork
 
   The question holds names, kinds and rounded ranges, and no row of your table. The answer says what each column is, what is possible
   in it, and whether it is known before the answer or only afterwards. In the browser there is a button for it. Claude Code and
-  Codex do it on their own when they have the skill: copy [skills/bloodwork](skills/bloodwork) into `~/.claude/skills` or `~/.agents/skills`.
+  Codex do it on their own when they have the skill: copy [skills/bloodwork](https://github.com/Baki-B/bloodwork/tree/main/skills/bloodwork) into `~/.claude/skills` or `~/.agents/skills`.
 
 ## It finds answers that are wrong
 
@@ -70,7 +70,7 @@ wrong answers, the report says so.
 
 A real lab does not guess what a normal value is. It measures many people and looks at where most of them are. bloodwork
 measured **3,088 public datasets**, and says where yours stands among them. A few limits do not follow the crowd, because
-common is not the same as harmless. They carry a `*`, and [docs/reference.md](docs/reference.md) gives the reason for each.
+common is not the same as harmless. They carry a `*`, and [docs/reference.md](https://github.com/Baki-B/bloodwork/blob/main/docs/reference.md) gives the reason for each.
 
 ## Does it keep its promises?
 
@@ -88,7 +88,7 @@ Its repair code ran on all 1,306 public tables that needed any, and more than 99
 On the same 2,160 files, averaged over 27 kinds of faults, bloodwork raised a fitting alarm in 86% of the cases, deepchecks
 in 40%, and fg-data-profiling, the former ydata-profiling, in 31% of those it is made for. That was a home game: the faults were chosen here.
 
-[docs/audit.md](docs/audit.md) has every number, and what is missed.
+[docs/audit.md](https://github.com/Baki-B/bloodwork/blob/main/docs/audit.md) has every number, and what is missed.
 
 ## The 37 tests
 
@@ -147,7 +147,7 @@ newer, and nothing else. Nothing leaves your computer. A million rows take about
 ## Contributing
 
 A wrong verdict is the best thing you can send: a flag on something harmless, or a fault that went unnoticed.
-[CONTRIBUTING.md](CONTRIBUTING.md) says how, [CHANGELOG.md](CHANGELOG.md) what is new. Questions and ideas are welcome as
+[CONTRIBUTING.md](https://github.com/Baki-B/bloodwork/blob/main/CONTRIBUTING.md) says how, [CHANGELOG.md](https://github.com/Baki-B/bloodwork/blob/main/CHANGELOG.md) what is new. Questions and ideas are welcome as
 [issues](https://github.com/Baki-B/bloodwork/issues/new/choose) too.
 
-[MIT license](LICENSE). If you use bloodwork in research, GitHub shows a citation under “Cite this repository”.
+[MIT license](https://github.com/Baki-B/bloodwork/blob/main/LICENSE). If you use bloodwork in research, GitHub shows a citation under “Cite this repository”.

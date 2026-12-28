@@ -63,7 +63,7 @@ by trees that never saw it.
 | Answer leak * | one column gives away 85% of the answer and makes at most a quarter of the errors of the next best. Or, with more than two classes, a column that is only filled in for one of them. Critical from 98% |
 | Answer can be calculated * | a sum or product of columns explains 99.9% of the answer, or two columns that know little alone give away 97% together |
 | Known only afterwards * | the notes say so, or the name sounds like it (`duration`, `result`, `reason`, `paid`, `discharged`, or the name of the answer inside a longer name) and the test model loses 10 points without the column. Critical only with notes, and then no exam sees the column any more |
-| Rows that belong together, answer drifts with time, sorted by answer * | the test model loses 10 points in an honest exam: new people instead of known ones, later days instead of shuffled ones, the last 20% of the file instead of a shuffled part. Critical from 25 points |
+| Rows that belong together, answer drifts with time, sorted by answer * | the test model loses 10 points in an honest exam: new people instead of known ones, later days instead of shuffled ones, the last 20% of the file instead of a shuffled part. Critical from 25 points, except for a sorted file, which only needs shuffling |
 | Contradicting rows * | equal rows with different answers cost a perfect model 5%. Critical from 20% |
 | Wrong answers | the judge says that more answers go against the test model than nature explains, see below. Not asked when the model scores under 10 points |
 | Most common answer * | 90% of the rows have the same answer, or a class has fewer than 10 rows. Critical from 98% |

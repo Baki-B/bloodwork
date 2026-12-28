@@ -13,7 +13,7 @@ import pandas as pd
 
 from .answer import Target, guess_target
 from .files import read
-from .judge import CRITICAL, FOUND, PANELS, findings, judge, reference
+from .judge import CRITICAL, FOUND, PANELS, Result, findings, judge, reference
 from .meaning import question, read_as, take_notes
 from .measure import finite, measure, plain
 from .repair import code, reading, script
@@ -22,6 +22,15 @@ from .words import NAMES, READ, SAY, UI, counted, number, remark, rule_text, tel
 
 
 class Report:
+    """What the blood test found. text() and html() for people, data() and json() for programs, script() to repair.
+
+    results holds every test, findings the ones that are out of range, the worst first, and critical the worst of them."""
+
+    results: list[Result]
+    findings: list[Result]
+    critical: list[Result]
+    target: str | None
+
     def __init__(self, sample: Sample, target=None, other: Sample | None = None, lang="en", notes=None):
         self.sample, self.other, self.lang = sample, other, lang if lang in UI else "en"
         self.in_page = False
@@ -37,7 +46,7 @@ class Report:
         self.findings = findings(self.results)
         self.critical = [r for r in self.findings if r.level == CRITICAL]
 
-    def __getitem__(self, test):
+    def __getitem__(self, test: str) -> Result:
         for r in self.results:
             if r.test == test:
                 return r
@@ -132,7 +141,7 @@ class Report:
             for x in sorted(kept, key=lambda x: (["order", "sum", "product", "decides"].index(x["kind"]), len(x["columns"])))
         ]
 
-    def question(self):
+    def question(self) -> str:
         """A question about the columns for any assistant. Its answer goes back in as notes."""
         return question(self.sample, self.target if self.usable else None, self.lang)
 
@@ -151,7 +160,7 @@ class Report:
 
     # ---- terminal
 
-    def text(self, color=False):
+    def text(self, color: bool = False) -> str:
         ui, names = UI[self.lang], NAMES[self.lang]
         bold, faint, blue, by_level = "1", "2", "36", {0: "0", 1: "33", 2: "1;31"}
         out = [("", None), (f"  {ui['title']}", bold)]  # lines, each with its colour
@@ -214,7 +223,7 @@ class Report:
 
     # ---- data
 
-    def data(self):
+    def data(self) -> dict:
         words = ["normal", "high", "critical"]
         return {
             "sample": self.sample.name,
@@ -240,18 +249,18 @@ class Report:
             "rules": self._kept(),
         }
 
-    def json(self):
+    def json(self) -> str:
         return json.dumps(finite(self.data()), indent=2, ensure_ascii=False, allow_nan=False, default=str)
 
     # ---- repairs
 
-    def script(self):
+    def script(self) -> str:
         """A Python file that reads the data, repairs it step by step and saves a clean copy."""
         return script(self, UI[self.lang], lambda r: tell(r, self.lang, self.target))
 
     # ---- page
 
-    def html(self):
+    def html(self) -> str:
         ui, names, e = UI[self.lang], NAMES[self.lang], escape
         sample_no = hashlib.sha256(f"{self.sample.name}{self.sample.n}{[c.name for c in self.sample.columns]}".encode()).hexdigest()[:8]
         panels = []
@@ -424,7 +433,7 @@ def _take(x, name):
     return Sample(x if isinstance(x, pd.DataFrame) else pd.DataFrame(x), name)
 
 
-def check(data, target=None, test=None, lang="en", notes=None) -> Report:
+def check(data, target: str | None = None, test=None, lang: str = "en", notes=None) -> Report:
     """Runs the blood test. data and test: a file name or a DataFrame, of pandas or anything that has to_pandas().
 
     notes: what is known about the columns, as a dict, as the answer to ask(), or as a file with one of them:
@@ -432,7 +441,7 @@ def check(data, target=None, test=None, lang="en", notes=None) -> Report:
     return Report(_take(data, "DataFrame"), target, _take(test, "test") if test is not None else None, lang, notes)
 
 
-def ask(data, target=None, lang="en") -> str:
+def ask(data, target: str | None = None, lang: str = "en") -> str:
     """A question about the columns that any assistant can answer. It holds no row of the table. Hand the answer to check(notes=...)."""
     s = _take(data, "DataFrame")
     target = guess_target(s) if target is None else str(target)

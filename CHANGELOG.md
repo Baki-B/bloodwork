@@ -8,6 +8,7 @@ Reading files
 
 - The table is found wherever it begins: below a title, below comments, below the `sep=;` line that Excel writes. What was left out is said in the report.
 - Files written by R with row names no longer have their columns shifted by one. Columns made with spaces are read, and so is text in single quotation marks.
+- Files that are not UTF-8 are recognised by their letters: Russian, Greek, Hebrew, Arabic, Thai, Chinese, Japanese, Korean and Central European ones, not only Western and Turkish. So are files from an old Mac. A few broken bytes in a UTF-8 file no longer spoil all other letters.
 - A column of `$1,200` in a file with one column is no longer cut at the comma. Cells without a column name are never dropped without a word.
 - Zip files with one table in them, `.xlsm`, the largest sheet when the first one is only a cover.
 - In Python: whatever pandas can turn into a table, and lazy frames of polars.
@@ -17,13 +18,11 @@ Safety
 - A file name with a line break in it could put code into the repair script. It cannot any more.
 - Characters that a terminal obeys, such as "clear the screen", are spelled out.
 
-- Files that are not UTF-8 are recognised by their letters: Russian, Greek, Hebrew, Arabic, Thai, Chinese, Japanese, Korean and Central European ones, not only Western and Turkish. So
-  are files from an old Mac. A few broken bytes in a UTF-8 file no longer spoil all other letters.
-
 Fewer false alarms
 
 - Two columns of numbers are only called twins when one rises with the other. The latitude and longitude of ten towns are not.
 - No question about zeros where the next values follow closely, such as years of school.
+- A file that is sorted by its answer is out of range, but no longer critical: one shuffle cures it.
 - Codes with letters in a column called `code` or `version` are no numbers with text between them. `y` next to `x` is a place, not the answer.
 
 New
@@ -38,6 +37,11 @@ Repairs
 - The same column name twice, tables with row names of their own, and cells that hold lists get code that works.
 - The report says that rows are counted from 0, and which line of the file that is.
 - Errors are one line that says what to do, not a traceback.
+
+Package
+
+- The functions carry types, and the package says so (`py.typed`).
+- The version stands in one place, `src/bloodwork/__init__.py`.
 
 ## 0.3.0 (2026-12-28)
 
