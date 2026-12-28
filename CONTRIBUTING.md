@@ -19,7 +19,8 @@ The page in the browser holds a copy of the package. After a change in `src/bloo
 
 | | |
 |---|---|
-| `sample.py` | reads the file and works out what every column holds |
+| `files.py`, `letters.py` | find the table in a file, and undo letters that were read with the wrong alphabet |
+| `sample.py`, `dates.py` | what every column holds |
 | `table.py`, `answer.py`, `pair.py` | the tests on the table, on the answer column and on two files |
 | `meaning.py`, `rules.py` | what a column means, and which rules a table keeps by itself |
 | `forest.py` | the small model that takes the exams |
