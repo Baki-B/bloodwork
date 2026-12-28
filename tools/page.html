@@ -48,6 +48,7 @@ footer a{color:inherit} footer p+p{padding-top:6px} footer{color:var(--soft);fon
 @media(max-width:640px){body{padding:0}.form{padding:22px 18px}h1{font-size:28px}.drop{padding:16px;gap:16px;grid-template-columns:40px 1fr}.tube{width:40px;height:92px}.tools{padding:14px 18px}.teach{padding:16px 18px 20px}footer{padding:18px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body><main id="app">
+<noscript><p class="form">This page works with JavaScript, which is switched off. On your own computer: <code>pip install git+https://github.com/Baki-B/bloodwork</code></p></noscript>
 <section class="form">
   <div class="top"><span>bloodwork</span><button class="plain" id="lang" type="button"></button></div>
   <h1 data-t="h1"></h1><p class="lead" data-t="lead"></p>
@@ -255,6 +256,7 @@ async function take(m) {
     second = $("notes").value = "";
     $("target").replaceChildren(new Option(TEXT[lang].none, ""), ...r.columns.map(c => new Option(c, c)));
     words(); await run(r.target || "");
+    if (now && innerWidth < 640) document.querySelector(".tools").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   } else { second = m.file.name; words(); await run($("target").value); }
 }
 function save(name, text, type) {

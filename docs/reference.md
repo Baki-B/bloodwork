@@ -32,7 +32,7 @@ the 192 benchmark files the rows are sorted by the answer, and that still spoils
 | Empty cells | more than in 9 of 10 public datasets (14%) |
 | Emptiest column * | over 50% blank. Past half, most of a filled column is invented |
 | Disguised blanks | `?`, `n.a.`, `unknown` and their relatives in ten languages, also with a space around them. -999, 99, 98 and other survey codes when they repeat and stand far away from all other values. Dates such as 1900-01-01 when they repeat and lie years away from the rest. Critical when numbers that mean "no value" make up 5% of a column |
-| Suspicious zeros | two or more zeros in a column where every other value starts far above zero |
+| Suspicious zeros | two or more zeros in a column where every other value starts far above zero. The repair removes them only where nothing can be 0, such as a height or a blood pressure, and asks about the others |
 | Repeated rows * | when there are more than twice as many equal rows as coincidence explains, see below. Critical from 5% |
 
 ### Columns
@@ -43,14 +43,14 @@ the 192 benchmark files the rows are sorted by the answer, and that still spoils
 | Twin columns | the same groups under other names, the same order of size (rank correlation of 0.997), or equal in nearly every row |
 | Numbers mixed with text | at least 80% numbers with words between them, numbers written like `$1,200`, `45%`, `3,14` or `12 kg`, or more than one unit in a column, such as `1 kg` and `100 lbs` |
 | Codes read as numbers | leading zeros, a leading `+`, or more digits than a float can hold |
-| Muddled dates | days that do not exist, day first in some rows and month first in others, two ways of writing |
+| Muddled dates | days that do not exist, day first in some rows and month first in others, two ways of writing. Months such as `2024-12` or `Dec-24` are dates too |
 | One word, many spellings | differences in capitals, spaces and hyphens. Two swapped letters. One wrong or missing letter when the word is rare and the right one at least 30 times as common |
 | Broken letters | text that turns into proper text when the wrong alphabet is undone, and `�` |
 | Untidy column names | spaces in front, behind or doubled, which the screen does not show |
 | Impossible values | what the meaning of the column rules out, see below |
 | Rows that break a rule | up to 2 of 100 rows break a rule that all others keep, see below |
-| Stray values | a gap in front of the last values that is far too wide for the tail of the column, on the plain scale and on the scale of ratios, so that incomes and city sizes are left alone |
-| Values cut off at a limit | the highest or lowest value is at least three times as common as any of the ten next to it (0.5% of the rows), or ten times |
+| Stray values | a gap in front of the last values that is far too wide for the tail of the column, on the plain scale and on the scale of ratios, so that incomes and city sizes are left alone. Numbers that are names, such as an `id`, are not looked at |
+| Values cut off at a limit | the highest or lowest value is at least three times as common as any of the ten next to it (0.5% of the rows), or ten times. Not for numbers that are names |
 | Personal data | columns of e-mail addresses, credit card, bank account, identity or phone numbers, recognised by their check digits and form. E-mail addresses inside longer texts |
 
 ### Answer column
@@ -60,12 +60,12 @@ by trees that never saw it.
 
 | Test | Flag |
 |---|---|
-| Answer leak * | one column gives away 85% of the answer and makes at most a quarter of the errors of the next best. Or, with more than two classes, a column that is only filled in for one of them. Critical from 98% |
+| Answer leak * | one column gives away 85% of the answer and makes at most a quarter of the errors of the next best. Or, with more than two classes, a column that is only filled in for one of them. Critical from 98%. A date or a year without gaps counts from 98% only: an answer that grows with the years is no leak |
 | Answer can be calculated * | a sum or product of columns explains 99.9% of the answer, or two columns that know little alone give away 97% together |
 | Known only afterwards * | the notes say so, or the name sounds like it (`duration`, `result`, `reason`, `paid`, `discharged`, or the name of the answer inside a longer name) and the test model loses 10 points without the column. Critical only with notes, and then no exam sees the column any more |
-| Rows that belong together, answer drifts with time, sorted by answer * | the test model loses 10 points in an honest exam: new people instead of known ones, later days instead of shuffled ones, the last 20% of the file instead of a shuffled part. Critical from 25 points, except for a sorted file, which only needs shuffling |
-| Contradicting rows * | equal rows with different answers cost a perfect model 5%. Critical from 20% |
-| Wrong answers | the judge says that more answers go against the test model than nature explains, see below. Not asked when the model scores under 10 points |
+| Rows that belong together, answer drifts with time, sorted by answer * | the test model loses 10 points in an honest exam: new people instead of known ones, later days instead of shuffled ones, the last 20% of the file instead of a shuffled part. Critical from 25 points, except for a sorted file, which only needs shuffling. A file in the order of time is not called sorted: there the last part is the honest exam |
+| Contradicting rows * | equal rows with different answers cost a perfect model 5%. Critical from 20%. Sure leaks are left out, they would hide it |
+| Wrong answers | the judge says that more answers go against the test model than unusual rows normally explain, see below. Not asked when the model scores under 10 points |
 | Most common answer * | 90% of the rows have the same answer, or a class has fewer than 10 rows. Critical from 98% |
 | Rows per column * | under 10, an old rule of thumb for simple models. Critical under 1 |
 | Rows without an answer | any |
