@@ -36,7 +36,8 @@ bloodwork your.csv --target the_column_to_predict --html
 
 “Possible leakage” does not help anybody decide. bloodwork has a small model of its own and lets it take exams: with the
 suspicious column and without it, on patients it has met and on new ones, on shuffled days and on later ones. 0 points is
-guessing, 100 is always right. “100 with it, 69 without” is something you can act on.
+guessing, 100 is always right (for experts: balanced accuracy with the luck taken out, and R² on the ranks for numbers).
+“100 with it, 69 without” is something you can act on.
 
 ## It learns what the columns mean
 
@@ -109,6 +110,10 @@ in 40%, and fg-data-profiling, the former ydata-profiling, in 31% of those it is
 | | Values cut off at a limit | Score of a test model | |
 | | Personal data | | |
 
+Elsewhere some of them go by other names: an answer leak is *target leakage*, wrong answers are *label errors* or *label noise*, test
+rows seen in training are *train-test contamination*, groups in both files *group leakage*, the largest shift is *covariate shift*, files
+that can be told apart *adversarial validation*, disguised blanks *sentinel values*, broken letters *mojibake*.
+
 ## Use
 
 ```bash
@@ -147,6 +152,18 @@ newer, and nothing else. Nothing leaves your computer. A million rows take about
 - The public datasets are mostly teaching and news data, and many were cleaned before they were published. Raw company data
   will look worse than “normal”.
 - Images, sound and long texts are not tested.
+
+## When something else fits better
+
+- [cleanlab](https://github.com/cleanlab/cleanlab) finds wrong labels with the model you already have, in images and texts too.
+- [deepchecks](https://github.com/deepchecks/deepchecks) also tests the trained model, not only the data.
+- [fg-data-profiling](https://github.com/Data-Centric-AI-Community/fg-data-profiling) describes every column, with charts, for a first look.
+- [Great Expectations](https://github.com/great-expectations/great_expectations) and [pandera](https://github.com/unionai-oss/pandera) watch
+  the rules that you write down, every day, in a pipeline.
+
+Learning from many tables what is normal is not a new idea either: Microsoft Research used it in 2019 to find errors in tables, see
+[Uni-Detect](https://www.microsoft.com/en-us/research/uploads/prod/2019/04/Uni-Detect.pdf). What is put together here is the lab
+report: counted limits, the price of a finding in points, and the code that repairs it.
 
 ## Contributing
 

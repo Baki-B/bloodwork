@@ -55,8 +55,10 @@ the 192 benchmark files the rows are sorted by the answer, and that still spoils
 
 ### Answer column
 
-Points come from a small forest of decision trees inside the tool. 0 is guessing, 100 is always right. Every row is answered
-by trees that never saw it.
+Points come from a small forest of decision trees inside the tool (extremely randomized trees). 0 is guessing, 100 is always right.
+Every row is answered by trees that never saw it. For an answer with classes the points are the balanced accuracy, stretched so that
+guessing gives 0: (mean recall - 1/k) / (1 - 1/k) with k classes. For a number they are R² on the ranks, so that one huge value does
+not decide the score. Below 0 counts as 0.
 
 | Test | Flag |
 |---|---|
