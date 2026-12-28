@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from .meaning import never_zero
+
 UI = {
     "en": {
         "panels": {"table": "Whole table", "columns": "Columns", "answer": "Answer column", "pair": "Training file against test file"},
@@ -262,6 +264,7 @@ SAY = {
         "polluted": "In a number column they go into every average.",
         "times": "{v} in {c} ({k}×)",
         "zero_blanks": "{list}. Were these measured, or left out?",
+        "never_zero": "{list}. A 0 is not possible there: it probably stands for “not measured”.",
         "zeros": "{c} is 0 in {k} rows, the next value is {v}",
         "duplicate_rows": "{rows} rows are a copy of another row. Coincidence does not explain that many.",
         "besides": "(Not counting {list}.)",
@@ -360,6 +363,7 @@ SAY = {
         "polluted": "Sayı sütununda durdukları için bütün ortalamalara karışıyorlar.",
         "times": "{c} sütununda {v} ({k} kez)",
         "zero_blanks": "{list}. Gerçekten ölçülmüş mü, yoksa boş mu bırakılmış?",
+        "never_zero": "{list}. Burada 0 olamaz, büyük ihtimalle “ölçülmedi” demek.",
         "zeros": "{c} {k} satırda 0, sonraki en küçük değer {v}",
         "duplicate_rows": "{rows} satır başka bir satırın kopyası. Tesadüf bu kadarını açıklamıyor.",
         "besides": "({list} sayılmadı.)",
@@ -688,7 +692,8 @@ def _tell(r, lang, target):
             " " + say["polluted"] if r.level == 2 else ""
         )
     if t == "zero_blanks":
-        return _capital(say[t].format(list=some(say["zeros"].format(c=c, k=n(k), v=v(x)) for c, k, x in d["columns"])))
+        how = "never_zero" if all(never_zero(c) for c, _, _ in d["columns"]) else t
+        return _capital(say[how].format(list=some(say["zeros"].format(c=c, k=n(k), v=v(x)) for c, k, x in d["columns"])))
     if t == "duplicate_rows":
         out = counted(say, t, d["rows"], lang).format(rows=n(d["rows"]))
         if d["ignored"]:

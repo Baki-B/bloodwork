@@ -12,7 +12,7 @@ def options():
     p = argparse.ArgumentParser(
         prog="bloodwork", description="A blood test for datasets: what is out of range, why it matters, how to fix it."
     )
-    p.add_argument("file", nargs="?", help="csv, tsv, json, jsonl, parquet or xlsx")
+    p.add_argument("file", nargs="?", help="csv, tsv, json, jsonl, arff, parquet or xlsx, or the address of one on the web")
     p.add_argument("--demo", action="store_true", help="try it on a made-up table with faults in it, written to bloodwork-demo.csv")
     p.add_argument("-t", "--target", metavar="COLUMN", help="the column a model should predict")
     p.add_argument("--test", metavar="FILE", help="a second file to compare with, such as test.csv")

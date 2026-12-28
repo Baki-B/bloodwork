@@ -7,17 +7,21 @@ from __future__ import annotations
 
 import csv
 import errno
-import gzip
 import io
 import json
 import re
+import shutil
 import unicodedata
 import warnings
 import zipfile
 import zlib
 from collections import Counter
+from importlib import import_module
 from importlib.util import find_spec
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import unquote, urlsplit
+from urllib.request import Request, urlopen
 
 import numpy as np
 import pandas as pd
@@ -27,7 +31,7 @@ from .sample import BLANK, DISGUISED, Sample
 
 LOOK = 1 << 18  # bytes that are enough to find out how a file is written
 SPACES = r"\s+"
-TABLES = "csv, tsv, json, jsonl, xlsx, parquet"
+TABLES = "csv, tsv, json, jsonl, xlsx, parquet, arff"
 
 # ---------- how is the text laid out? ----------
 
@@ -265,7 +269,8 @@ def encodings(raw: bytes):
     if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return [("utf-16", "strict")]
     for start, name in ((1, "utf-16-le"), (0, "utf-16-be")):  # the same without the mark at the beginning
-        if len(raw) > 3 and raw[start:2000:2].count(0) > 0.8 * len(raw[start:2000:2]):
+        zeros, others = raw[start:2000:2], raw[1 - start : 2000 : 2]
+        if len(raw) > 3 and zeros.count(0) > 0.8 * len(zeros) and not others.count(0):
             return [(name, "strict")]
     how = _utf8(raw)
     first = [("utf-8", how)] if how else [(x, "strict") for x in (_by_letters(raw) or ("mac_roman" if _of_a_mac(raw) else None),) if x]
@@ -296,50 +301,66 @@ def _uneven(file, told):
     return pd.DataFrame(rows, columns=names, dtype=object), broken
 
 
-def _read_text(path, opener, name):
-    with opener(path, "rb") as f:
+def _read_text(file):
+    with file.open() as f:
         raw = f.read(LOOK)
     if not raw.strip():
-        raise ValueError(f"{path.name} is empty")
+        raise ValueError(f"{file.path.name} is empty")
     tries = encodings(raw)
     if b"\0" in raw and not tries[0][0].startswith("utf-16"):
-        raise ValueError(f"{path.name} is not a table in text form. What can be read: {TABLES}, and in Python every DataFrame")
+        raise ValueError(f"{file.path.name} is not a table in text form. {READABLE}")
     try:
-        return _read_as(path, opener, name, raw, *tries[0])
+        return _read_as(file, raw, *tries[0])
     except UnicodeDecodeError:  # the first strange letter comes late in the file
-        with opener(path, "rb") as f:
+        with file.open() as f:
             tries = encodings(f.read())
-    for i, (enc, errors) in enumerate(tries):
+    for enc, errors in tries:
         try:
-            return _read_as(path, opener, name, raw, enc, errors)
+            return _read_as(file, raw, enc, errors)
         except UnicodeDecodeError:
-            if i == len(tries) - 1:
-                raise
+            continue
+    raise ValueError(f"{file.path.name} is not a table in text form. {READABLE}")
 
 
-def _read_as(path, opener, name, raw, enc, errors):
+def _read_as(file, raw, enc, errors):
     head = raw.decode(enc, "ignore").removeprefix("\ufeff")
-    told = layout(head, name)
+    told = _arff(file, head) or layout(head, file.name)
     told |= {k: v for k, v, usual in (("encoding", enc, "utf-8"), ("encoding_errors", errors, "strict")) if v != usual}
     broken = 0
     try:
         with warnings.catch_warnings():  # pandas cuts off cells for which there is no name, and only warns
             warnings.simplefilter("error" if _would_lose(head, told) else "ignore", pd.errors.ParserWarning)
-            frame = pd.read_csv(path, low_memory=False, dtype=str, keep_default_na=False, index_col=False, **told)
+            source = file.open() if file.inside else file.path
+            frame = pd.read_csv(source, low_memory=False, dtype=str, keep_default_na=False, index_col=False, **told)
     except (pd.errors.ParserError, pd.errors.ParserWarning):
-        with opener(path, "rt", encoding=enc, errors=errors, newline="") as f:
+        with file.open("rt", encoding=enc, errors=errors, newline="") as f:
             frame, broken = _uneven(f, told)
         if broken > len(frame):
             raise ValueError(
-                f"{path.name} does not look like a table: {broken} of {len(frame) + broken} rows have more cells than the first one"
+                f"{file.path.name} does not look like a table: {broken} of {len(frame) + broken} rows have more cells than the first one"
             ) from None
         told["on_bad_lines"] = "skip"
-    return Sample(frame, path.name, raw=True, path=path, reader="read_csv", told=told, broken=broken)
+    return Sample(frame, file.path.name, raw=True, path=file.path, reader="read_csv", told=told, broken=broken, inside=file.inside)
 
 
-def _read_json(path, opener, lines):
+def _arff(file, head):
+    """The format of Weka and OpenML: a line for every column, then the rows."""
+    if not re.search(r"^\s*@relation\b", head, re.I | re.M):
+        return None
+    data = re.search(r"^\s*@data\b.*\n", head, re.I | re.M)
+    names = [a or b or c for a, b, c in re.findall(r"""^\s*@attribute\s+(?:'([^']*)'|"([^"]*)"|(\S+))""", head, re.I | re.M)]
+    if not data or not names or head[data.end() :].lstrip().startswith("{"):
+        raise ValueError(f"{file.path.name} is an ARFF file of a kind that cannot be read here. {READABLE}")
+    rows = head[data.end() :]
+    told = {"skiprows": head[: data.end()].count("\n"), "header": None, "names": names, "skipinitialspace": True, "na_values": "?"}
+    told |= {"quotechar": "'"} if re.search(r"(^|,)\s*'", rows, re.M) else {}
+    return told | ({"comment": "%"} if re.search(r"^%", rows, re.M) and not re.search(r"[^\n]%", rows) else {})
+
+
+def _read_json(file):
     """Without pandas, which turns "01234" into 1234 on the way. Many a .json holds one record per line."""
-    with opener(path, "rb") as f:
+    name, lines = file.path.name, not file.name.endswith(".json")
+    with file.open() as f:
         raw = f.read()
     for enc, errors in encodings(raw):
         try:
@@ -348,22 +369,34 @@ def _read_json(path, opener, lines):
         except UnicodeDecodeError:
             continue
     if not text.strip():
-        raise ValueError(f"{path.name} is empty")
+        raise ValueError(f"{name} is empty")
     if not lines:
         try:
             data = json.loads(text)
         except json.JSONDecodeError as e:
             lines = e.msg == "Extra data"
             if not lines:
-                raise ValueError(f"{path.name} is no valid JSON: {e}") from None
+                raise ValueError(f"{name} is no valid JSON: {e}") from None
     if lines:
-        data = [json.loads(x) for x in text.splitlines() if x.strip()]
+        data = []
+        for i, line in enumerate(text.split("\n"), 1):  # splitlines() would also cut at strange marks inside of a text
+            try:
+                data += [json.loads(line)] if line.strip() else []
+            except json.JSONDecodeError as e:
+                raise ValueError(f"{name} is no valid JSON: line {i}, {e.msg}") from None
+    deep = {k: v for k, v in data.items() if isinstance(v, list) and v and isinstance(v[0], dict)} if isinstance(data, dict) else {}
+    if deep and not (len(data) > 1 and len({len(v) if isinstance(v, list) else -1 for v in data.values()}) == 1):
+        key = max(deep, key=lambda k: len(deep[k]))
+        raise ValueError(f"{name} holds its table under {key!r}. In Python: check(pd.json_normalize(json.load(open({name!r}))[{key!r}]))")
     if not isinstance(data, (list, dict)) or isinstance(data, dict) and not all(isinstance(v, (list, dict)) for v in data.values()):
-        raise ValueError(f"{path.name} does not hold a table, such as a list of records")
-    frame, told = pd.DataFrame(data), {"lines": True} if lines else {}
+        raise ValueError(f"{name} does not hold a table, such as a list of records")
+    try:
+        frame, told = pd.DataFrame(data), {"lines": True} if lines else {}
+    except (ValueError, TypeError) as e:
+        raise ValueError(f"{name} does not hold a table: {e}") from None
     if all(re.match(r"\s*[-+.]?\d", str(c)) for c in frame.columns):  # pandas would make numbers of the names 2019, 2020 and 2021
         told["convert_axes"] = False
-    return Sample(frame, path.name, path=path, reader="read_json", told=told)
+    return Sample(frame, name, path=file.path, reader="read_json", told=told, inside=file.inside)
 
 
 def _sheet(book):
@@ -390,60 +423,116 @@ def _read_excel(path):
         engine = "openpyxl" if path.suffix.lower() != ".xls" and find_spec("openpyxl") else None  # what the extra "excel" brings along
         book = pd.ExcelFile(path, engine=engine)
     except (ValueError, KeyError, zipfile.BadZipFile) as e:
-        raise ValueError(f"{path.name} cannot be opened as an Excel workbook: {e}") from None
+        raise ValueError(f"{path.name} cannot be opened as an Excel workbook: {e}. Is it protected by a password?") from None
     with book:
         sheet = _sheet(book)
         told = {} if sheet == book.sheet_names[0] else {"sheet_name": sheet}
-        top = book.parse(sheet, header=None, dtype=object, keep_default_na=False, nrows=80)
+        top = pd.read_excel(book, sheet_name=sheet, header=None, dtype=object, keep_default_na=False, nrows=80)
         cells = [["" if x is None or x != x else str(x).strip() for x in row] for row in top.itertuples(index=False)]
         full = [i for i, row in enumerate(cells) if any(row)]
         skip = full[_begin([cells[i] for i in full])] if full else 0
         if skip:
             told["skiprows"] = skip
-        frame = book.parse(sheet, skiprows=skip, dtype=object, keep_default_na=False)
+        frame = pd.read_excel(book, sheet_name=sheet, skiprows=skip, dtype=object, keep_default_na=False)
         return Sample(frame, path.name, raw=True, path=path, reader="read_excel", told=told, sheets=len(book.sheet_names))
 
 
 def stem(name):
     """The name of a file without its ending: sales.2024 for sales.2024.csv.gz."""
-    name = re.sub(r"\.(gz|zip)$", "", name, flags=re.I)
-    return re.sub(r"\.(csv|tsv|tab|txt|data|dat|json|jsonl|ndjson|xlsx|xlsm|xls|parquet|pq)$", "", name, flags=re.I) or "table"
+    name = re.sub(r"\.(gz|bz2|xz|zip)$", "", name, flags=re.I)
+    return re.sub(r"\.(csv|tsv|tab|txt|data|dat|arff|json|jsonl|ndjson|xlsx|xlsm|xls|parquet|pq)$", "", name, flags=re.I) or "table"
 
 
-def _opener(path):
-    """Returns (how to open the file, the name of what is packed in it)."""
-    low = path.name.lower()
-    if low.endswith(".gz"):
-        return gzip.open, low[:-3]
-    if low.endswith(".zip"):
-        with zipfile.ZipFile(path) as z:
-            inside = z.namelist()
-        if len(inside) != 1:
-            raise ValueError(f"{path.name} holds {len(inside)} files. Unpack it and choose one of them")
+class _File:
+    """A file on the disk, packed or not."""
 
-        def unzip(path, mode, **how):
-            file = zipfile.ZipFile(path).open(inside[0])
-            return file if mode == "rb" else io.TextIOWrapper(file, **how)
+    def __init__(self, path):
+        self.path, self.name, self.inside = path, path.name.lower(), None  # inside: the one table in a zip file with other things in it
+        end = self.name.rpartition(".")[2]
+        if end == "zip":
+            with zipfile.ZipFile(path) as z:
+                everything = z.namelist()
+            files = [x for x in everything if not re.search(r"(^|/)(__MACOSX/|\.[^/]*$|$)", x)]  # what a Mac adds, and folders
+            if not files:
+                raise ValueError(f"{path.name} is empty")
+            if len(files) > 1:
+                names = ", ".join(files[:5]) + (" …" if len(files) > 5 else "")
+                raise ValueError(f"{path.name} holds {len(files)} files: {names}. Unpack it and choose one of them")
+            self.zipped, self.inside = files[0], files[0] if len(everything) > 1 else None
+            self.open, self.name = self._unzip, files[0].lower()
+        elif end in PACKED:
+            self.open, self.name = lambda mode="rb", **how: import_module(PACKED[end]).open(path, mode, **how), self.name[: -len(end) - 1]
 
-        return unzip, inside[0].lower()
-    return open, low
+    def open(self, mode="rb", **how):
+        return open(self.path, mode, **how)
+
+    def _unzip(self, mode="rb", **how):
+        file = zipfile.ZipFile(self.path).open(self.zipped)
+        return file if mode == "rb" else io.TextIOWrapper(file, **how)
+
+
+PACKED = {"gz": "gzip", "bz2": "bz2", "xz": "lzma"}
+READABLE = f"What can be read: {TABLES}, and in Python every DataFrame"
+# Files that are no tables, whatever their names say
+OTHERS = {
+    r"\s*(<!doctype html|<html)": ("a web page", "Where you got it, look for a button that downloads the file itself"),
+    r"\s*<\?xml": ("an XML file", READABLE),
+    r"%PDF": ("a PDF", READABLE),
+    r"\{\\rtf": ("a text document", READABLE),
+    r"SQLite format 3": ("a database", READABLE),
+    r"\x89HDF": ("an HDF5 file", READABLE),
+    r"ARROW1": ("an Arrow file", READABLE),
+    r"\x93NUMPY": ("a NumPy array", READABLE),
+    r"\x80[\2-\5]": ("a pickle", READABLE),
+    r"version https://git-lfs": ("only a note of git", "`git lfs pull` brings the file itself"),
+}
 
 
 def read(path) -> Sample:
+    """Reads a file, or the address of one on the web."""
+    if re.match(r"https?://", str(path), re.I):
+        return _from_the_web(str(path))
+    path = Path(path)
     try:
-        return _read(Path(path))
-    except (EOFError, zlib.error, gzip.BadGzipFile, zipfile.BadZipFile) as e:
-        raise ValueError(f"{Path(path).name} is damaged: {e}") from None
+        return _read(path)
+    except (EOFError, zlib.error, zipfile.BadZipFile) as e:
+        raise ValueError(f"{path.name} is damaged: {e}") from None
+    except Exception as e:
+        if type(e).__name__ in ("BadGzipFile", "LZMAError") or type(e) is OSError and e.errno is None:
+            raise ValueError(f"{path.name} is damaged: {e}") from None
+        if isinstance(e, RuntimeError):  # a password, or a way of packing that Python does not know
+            raise ValueError(f"{path.name} cannot be unpacked: {e}") from None
+        raise
+
+
+def _from_the_web(url):
+    url = re.sub(r"^(https?://github\.com/[^/]+/[^/]+)/blob/", r"\1/raw/", url)  # the page that shows a file, and the file itself
+    name = re.sub(r'[\\/:*?"<>|\0-\x1f]', "_", unquote(urlsplit(url).path).rstrip("/").rpartition("/")[2]).strip(". ") or "table"
+    with TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        file = Path(folder, name)
+        try:
+            with urlopen(Request(url, headers={"User-Agent": "bloodwork"}), timeout=60) as far, open(file, "wb") as near:  # noqa: S310
+                shutil.copyfileobj(far, near)
+        except (OSError, ValueError) as e:
+            raise ValueError(f"{url} could not be fetched: {e}") from None
+        sample = read(file)
+    sample.path = name if sample.inside else url  # pandas does not reach into a zip file on the web
+    return sample
 
 
 def _read(path):
     if path.is_dir():  # Windows would say "permission denied"
         raise IsADirectoryError(errno.EISDIR, "this is a folder", str(path))
-    if path.name.lower().endswith((".parquet", ".pq")):
+    file = _File(path)
+    with file.open() as f:
+        start = f.read(200)
+    if start.startswith(b"PAR1") and file.path.name.lower() == file.name:
         return Sample(pd.read_parquet(path), path.name, path=path, reader="read_parquet")
-    if path.name.lower().endswith((".xlsx", ".xlsm", ".xls")):
+    if start.startswith((b"PK\3\4", b"\xd0\xcf\x11\xe0")) and file.path.name.lower() == file.name:
         return _read_excel(path)
-    opener, name = _opener(path)
-    if name.endswith((".json", ".jsonl", ".ndjson")):
-        return _read_json(path, opener, not name.endswith(".json"))
-    return _read_text(path, opener, name)
+    for mark, (what, hint) in OTHERS.items():
+        if re.match(mark, start.removeprefix(b"\xef\xbb\xbf").decode("latin-1"), re.I):
+            raise ValueError(f"{path.name} is {what}, not a table. {hint}")
+    if file.name.endswith((".json", ".jsonl", ".ndjson")):
+        return _read_json(file)
+    return _read_text(file)

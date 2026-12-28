@@ -381,15 +381,15 @@ class Column:
 
 
 class Sample:
-    def __init__(self, frame: pd.DataFrame, name="data", raw=False, path=None, reader=None, told=None, broken=0, sheets=1):
-        """reader, told: the function of pandas that reads this file properly, and what it has to be told."""
+    def __init__(self, frame: pd.DataFrame, name="data", raw=False, path=None, reader=None, told=None, broken=0, sheets=1, inside=None):
+        """reader, told: the function of pandas that reads this file properly, and what it has to be told. inside: which file of a zip."""
         if not len(frame.columns):
             raise ValueError(f"{name} has no columns")
         if not len(frame):
             raise ValueError(f"{name} has no rows")
         self.name = name
         self.path = str(path) if path is not None else None
-        self.reader, self.told = reader, told or {}
+        self.reader, self.told, self.inside = reader, told or {}, inside
         self.broken = broken  # rows with too many cells, left out
         self.sheets = sheets  # an Excel file can hold several, the first one is looked at
         self.n = len(frame)
@@ -421,8 +421,13 @@ class Sample:
         return find(self)
 
     @property
-    def unnamed(self):
+    def headless(self):
+        """Does the first line hold data?"""
         return self.told.get("header", 0) is None
+
+    @property
+    def unnamed(self):
+        return self.headless and self.told["names"][0] == "column_1"
 
     def parts(self, columns):
         """One number per row and column. Their sum is the fingerprint of the row; taking one away leaves the row without that column."""

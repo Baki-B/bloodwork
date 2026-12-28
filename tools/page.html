@@ -88,7 +88,9 @@ from bloodwork.sample import Sample
 samples, last = {}, None
 
 def look(path, name):
-    if name.lower().endswith((".parquet", ".pq")):       # pandas only finds pyarrow when it was there first
+    with open(path, "rb") as f:
+        parquet = f.read(4) == b"PAR1"
+    if parquet:                                          # pandas only finds pyarrow when it was there first
         from pyarrow.parquet import read_table
         return Sample(read_table(path).to_pandas(), name, path=name, reader="read_parquet")
     return read(path)
@@ -145,13 +147,14 @@ const ready = (async () => {
   py.runPython(python);
   return py;
 })();
-const extra = { xlsx: "openpyxl", xlsm: "openpyxl", xls: "xlrd", parquet: "pyarrow", pq: "pyarrow" };
+const extra = { "PK\x03\x04": "openpyxl", "\xd0\xcf\x11\xe0": "xlrd", PAR1: "pyarrow" };        // how such files begin, whatever their names are
 let folders = 0;
 
 async function answer(m) {
   const py = await ready, call = (name, ...rest) => JSON.parse(py.globals.get(name)(...rest));
   if (m.file) {
-    const need = extra[m.file.name.toLowerCase().split(".").pop()];
+    const start = String.fromCharCode(...new Uint8Array(await m.file.slice(0, 4).arrayBuffer()));
+    const need = m.file.name.toLowerCase().endsWith(".zip") ? null : extra[start];
     if (need === "openpyxl") { await py.loadPackage("micropip", { messageCallback() {} }); await py.pyimport("micropip").install(need); }
     else if (need) await py.loadPackage(need, { messageCallback() {} });
     postMessage({ stage: "reading" });
@@ -180,15 +183,15 @@ const TEXT = {
     stay: "Your file stays on this device. The page has no server behind it: it fetches Python once, about 20 MB, and then does everything here. To be sure, try the made-up table, switch off your network and choose your csv file.",
     python: "Fetching Python…", pandas: "Fetching pandas…", reading: "Reading the table…", testing: "Running the tests…", done: "Done: {name}", answer: "Which column holds the answer?", none: "none, or not sure",
     other: "Compare with a second file", othered: "Compared with {name}", save: "Save the report", repair: "Save the repair script", teach: "Teach it the columns", lesson: "A name does not always say what a column holds, or whether you will know it in time. Copy this question to any AI assistant and paste the answer below. It holds the names of the columns and what kind of values they have, but no row of your table.",
-    question: "The question", copy: "Copy the question", copied: "Copied", notes: "The answer, or your own notes", learn: "Test again with this", unread: "The answer could not be read. It should hold JSON, like the example in the question.", own: "For large files and for scripts, on your own computer:", wrong: "This did not work. {why}", fetch: "Python could not be fetched. Is there a connection? A preview window may forbid it: open the page in a browser of its own.", lang: "Türkçe" },
+    question: "The question", copy: "Copy the question", copied: "Copied", notes: "The answer, or your own notes", learn: "Test again with this", unread: "The answer could not be read. It should hold JSON, like the example in the question.", own: "For large files and for scripts, on your own computer:", wrong: "This did not work. {why}", big: "This table is too large for a browser. On your own computer there is room for it.", fetch: "Python could not be fetched. Is there a connection? A preview window may forbid it: open the page in a browser of its own.", lang: "Türkçe" },
   tr: { h1: "Veri setin için kan tahlili", lead: "Bir tablo bırak, laboratuvardan gelir gibi bir rapor al: ne normalin dışında, neden önemli ve hangi kod düzeltir.",
     idle: "Dosyayı buraya bırak", pick: "Bir tablo seç", kinds: "csv, tsv, xlsx, json ya da parquet", choose: "Dosya seç", demo: "Uydurma bir hastane tablosuyla dene",
     stay: "Dosyan bu cihazda kalır. Sayfanın arkasında sunucu yok: Python'u bir kez indirir, yaklaşık 20 MB, sonra her şeyi burada yapar. Emin olmak için önce uydurma tabloyu dene, interneti kapat, sonra csv dosyanı seç.",
     python: "Python indiriliyor…", pandas: "Pandas indiriliyor…", reading: "Tablo okunuyor…", testing: "Tahliller yapılıyor…", done: "Bitti: {name}", answer: "Cevap hangi sütunda?", none: "yok ya da emin değilim",
     other: "İkinci dosyayla karşılaştır", othered: "{name} ile karşılaştırıldı", save: "Raporu kaydet", repair: "Düzeltme kodunu kaydet", teach: "Sütunların anlamını öğret", lesson: "Bir sütunun adı, içinde ne olduğunu ya da onu zamanında bilip bilmeyeceğini her zaman söylemez. Bu soruyu herhangi bir yapay zekâ asistanına kopyala, cevabını aşağıya yapıştır. Soruda sütunların adı ve ne tür değerler taşıdığı var, tablonun hiçbir satırı yok.",
-    question: "Soru", copy: "Soruyu kopyala", copied: "Kopyalandı", notes: "Gelen cevap ya da kendi notların", learn: "Bununla yeniden incele", unread: "Cevap okunamadı. İçinde, sorudaki örnek gibi bir JSON olmalı.", own: "Büyük dosyalar ve betikler için, kendi bilgisayarında:", wrong: "Olmadı. {why}", fetch: "Python indirilemedi. İnternet var mı? Önizleme penceresi buna izin vermiyor olabilir: sayfayı tarayıcıda aç.", lang: "English" } };
+    question: "Soru", copy: "Soruyu kopyala", copied: "Kopyalandı", notes: "Gelen cevap ya da kendi notların", learn: "Bununla yeniden incele", unread: "Cevap okunamadı. İçinde, sorudaki örnek gibi bir JSON olmalı.", own: "Büyük dosyalar ve betikler için, kendi bilgisayarında:", wrong: "Olmadı. {why}", big: "Bu tablo tarayıcı için fazla büyük. Kendi bilgisayarında yer var.", fetch: "Python indirilemedi. İnternet var mı? Önizleme penceresi buna izin vermiyor olabilir: sayfayı tarayıcıda aç.", lang: "English" } };
 const $ = id => document.getElementById(id), app = $("app"), level = { idle: 0, python: 28, pandas: 52, reading: 70, testing: 84, done: 100 };
-let lang = (navigator.language || "en").toLowerCase().startsWith("tr") ? "tr" : "en", stage = "idle", worker, waiting = {}, count = 0, now = null, second = "";
+let lang = (navigator.language || "en").toLowerCase().startsWith("tr") ? "tr" : "en", stage = "idle", worker, ready = false, waiting = {}, count = 0, now = null, second = "";
 
 function words() {
   const t = TEXT[lang];
@@ -211,14 +214,19 @@ function ask(m) {
   if (!worker) {
     const code = $("worker").textContent.replaceAll("BASE", BASE);
     worker = new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
-    worker.onmessage = e => e.data.id ? waiting[e.data.id](e.data) : stage !== "idle" && at(e.data.stage);
+    worker.onmessage = e => { if (e.data.id) return waiting[e.data.id]?.(e.data); ready ||= e.data.stage === "reading"; if (stage !== "idle") at(e.data.stage); };
     worker.onerror = e => { for (const k in waiting) waiting[k]({ error: e.message || TEXT[lang].fetch }); };
     worker.postMessage({ files: JSON.parse($("package").textContent), python: $("python").textContent });
   }
   return new Promise(done => { const id = ++count; waiting[id] = r => { delete waiting[id]; done(r); }; worker.postMessage({ id, ...m }); });
 }
+function reason(why) {                 // what went wrong, in words of ours where Python has none
+  const big = /memory|allocation|fatal/i.test(why), far = stage === "python" || stage === "pandas";
+  if (big || far && !ready) { worker?.terminate(); worker = null; ready = false; }        // the next try starts afresh
+  if (big) { now = null; app.classList.remove("done"); }
+  return big ? TEXT[lang].big : far ? TEXT[lang].fetch : why.startsWith("the notes") ? TEXT[lang].unread : why;
+}
 function fail(why) {
-  if (stage === "python" || stage === "pandas") { why = TEXT[lang].fetch; worker?.terminate(); worker = null; }        // the next try starts afresh
   $("wrong").textContent = TEXT[lang].wrong.replace("{why}", why); at(now ? "done" : "idle"); $("wrong").scrollIntoView({ block: "center" });
 }
 function paper(r) {
@@ -230,12 +238,19 @@ function paper(r) {
 }
 async function run(target) {
   const r = await ask({ test: true, target, lang, notes: $("notes").value });
-  r.error ? fail(r.error.startsWith("the notes") ? TEXT[lang].unread : r.error) : paper(r);
+  r.error ? fail(reason(r.error)) : paper(r);
 }
 async function take(m) {
-  $("wrong").textContent = ""; at("python");
+  $("wrong").textContent = "";
+  if (m.file?.size > 1e9) return fail(TEXT[lang].big);        // the page itself would come to an end
+  at("python");
   const r = await ask(m);
-  if (r.error) return fail(r.error);
+  if (r.error) {
+    const why = reason(r.error);
+    if (m.slot === "b" && worker) { second = ""; words(); await run($("target").value); }
+    else { now = null; app.classList.remove("done"); }                 // an older report must not stand there as if it were about this file
+    return fail(why);
+  }
   if (m.slot !== "b") {
     second = $("notes").value = "";
     $("target").replaceChildren(new Option(TEXT[lang].none, ""), ...r.columns.map(c => new Option(c, c)));

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from inspect import getsource
 
 import numpy as np
 
 from .files import stem
 from .letters import unbreak
-from .meaning import outside
+from .meaning import never_zero, outside
 from .personal import EMAIL
 from .words import visible
 
@@ -33,7 +34,7 @@ ORDER = [
     "personal_data",
     "untidy_names",
 ]
-LOOK = ["known_too_late", "stray_values", "broken_rules", "contradictions", "wrong_answers"]
+LOOK = ["zero_blanks", "known_too_late", "stray_values", "broken_rules", "contradictions", "wrong_answers"]
 TRAIN = ["class_balance", "same_group", "time_order", "sorted_answers", "new_categories"]
 
 
@@ -63,7 +64,9 @@ def reading(sample, codes=(), name=None):
     if sample.path is None:
         return names
     told = {**sample.told, **({"dtype": dict.fromkeys(codes, "str")} if codes else {})}
-    call = f"df = pd.{sample.reader}({name or sample.name!r}" + "".join(f", {k}={v!r}" for k, v in told.items()) + ")"
+    file = repr(name or sample.name)
+    file = f"ZipFile({file}).open({sample.inside!r})" if sample.inside else file  # pandas opens a zip file when nothing else is in it
+    call = f"df = pd.{sample.reader}({file}" + "".join(f", {k}={v!r}" for k, v in told.items()) + ")"
     return "\n".join(x for x in (call, names) if x)
 
 
@@ -275,12 +278,18 @@ def script(report, ui, tell):
     """All repairs in one file, in an order that works, each with the reason above it."""
     s, target = report.sample, report.target if report.usable else None
     found = {r.test: r for r in report.findings}
+    later = dict(found)
+    if "zero_blanks" in found:  # a blood pressure of 0 was never measured. Whether a fare of 0 was, only the reader can say
+        for part, sure in ((found, True), (later, False)):
+            columns = [f for f in part["zero_blanks"].details["columns"] if never_zero(f[0]) == sure]
+            part["zero_blanks"] = replace(part["zero_blanks"], details={"columns": columns})
     codes = [f[0] for f in found["codes_as_numbers"].details["columns"]] if "codes_as_numbers" in found else []
 
     def note(text):  # a name with a line break in it must not become a line of code
         return [f"# {visible(line)}" for line in _wrap(text)]
 
-    out, gone = [*note(ui["script"].format(name=s.name)), "import pandas as pd", ""], set()
+    libraries = ["from zipfile import ZipFile", ""] * bool(s.inside) + ["import pandas as pd", ""]
+    out, gone = [*note(ui["script"].format(name=s.name)), *libraries], set()
 
     if codes:
         out += note(tell(found["codes_as_numbers"]))
@@ -296,9 +305,9 @@ def script(report, ui, tell):
     out += [f"df.to_csv({stem(s.name) + '.clean.csv'!r}, index=False)", ""]
     for tests, title in ((LOOK, ui["look"]), (TRAIN, ui["training"])):
         blocks = [
-            (found[t], lines)
+            (later[t], lines)
             for t in tests
-            if t in found and (t != "known_too_late" or t in asked) and (lines := code(found[t], s, target, set(gone)))
+            if t in later and (t != "known_too_late" or t in asked) and (lines := code(later[t], s, target, set(gone), converted=True))
         ]
         if blocks:
             out += [f"# {title}"] + [

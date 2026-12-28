@@ -59,6 +59,11 @@ EVENT = set(
     "birth born created ordered order purchase purchased sold sale invoice visit visited admission admitted died death registered signup transaction hired issued "
     "doğum kayıt sipariş satış fatura ziyaret".split()
 )
+# Whoever is alive has more than 0 of these, and so has every thing that can be measured
+NEVER_ZERO = set(
+    "height weight length width thickness mass bmi pressure bp glucose cholesterol chol insulin pulse heartbeat hemoglobin haemoglobin population "
+    "boy boyu kilo ağırlık agirlik uzunluk genişlik genislik kalınlık tansiyon glikoz şeker kolesterol insülin nabız nabiz nüfus nufus".split()
+)
 FLAGS = 3  # so few different values are a code, not a measurement
 SOFT = {"age", "year", "size", "count", "money"}  # these names are used for other things too: a wage may be the logarithm of a wage
 
@@ -83,6 +88,11 @@ def kind_of(c, others=()):
         pair = KINDS["longitude" if kind == "latitude" else "latitude"][0].split()
         return (kind, low, high) if any(x in others for x in pair) else None
     return kind, low, high
+
+
+def never_zero(name):
+    w = words(name)
+    return any(x in NEVER_ZERO for x in w) and not any(x in OTHER for x in w)
 
 
 def outside(c, low, high):

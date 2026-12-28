@@ -11,8 +11,8 @@
 
 ```bash
 pip install git+https://github.com/Baki-B/bloodwork
-bloodwork --demo                                    # a made-up hospital table with faults in it
-bloodwork hotels.csv --target is_canceled --html    # your table, and the column you want to predict
+bloodwork https://raw.githubusercontent.com/mwaskom/seaborn-data/master/titanic.csv --target survived
+bloodwork your.csv --target the_column_to_predict --html
 ```
 
 <p align="center"><img src="https://raw.githubusercontent.com/Baki-B/bloodwork/main/docs/report.png" width="560" alt="Report for the hotel bookings data: 4 critical, 3 out of range, 22 normal"></p>
@@ -21,6 +21,7 @@ bloodwork hotels.csv --target is_canceled --html    # your table, and the column
 
 | Dataset | What the report says |
 |---|---|
+| Titanic, the copy that comes with seaborn | `alive` is the answer once more: 100 of 100 with it, 58 without. Two pairs of columns say the same thing |
 | Hotel bookings | `reservation_status` gives away the whole answer: a test model scores 100 of 100 with it and 69 without. The file is sorted by the answer: cut off the last 20% without shuffling, and 69 becomes 0. 31,994 rows are copies. One room cost 5,400 a night, the next one 510 |
 | Bank marketing | `duration`, the length of the sales call, sounds like something nobody knows before the call is over. 74 with it, 44 without |
 | Credit card applications | `expenditure` only exists for people who already got the card. 98 with it and its twin `share`, 47 without |
@@ -111,6 +112,7 @@ in 40%, and fg-data-profiling, the former ydata-profiling, in 31% of those it is
 ## Use
 
 ```bash
+bloodwork --demo                                 # a made-up hospital table with faults in it
 bloodwork data.csv                               # the report in the terminal
 bloodwork data.csv -t label --repair             # also writes data.repair.py, one commented step per finding
 bloodwork train.csv --test test.csv -t price     # compares two files
@@ -128,8 +130,9 @@ print(bloodwork.ask(df, target="survived"))      # the question about the column
 bloodwork.check(df, target="survived", notes={"boat": {"known": "after"}, "age": {"lowest": 0, "highest": 120}})
 ```
 
-Reads csv, tsv, json and jsonl, also as .gz, and finds out by itself how they are separated and encoded. Parquet and Excel
-need `pip install "bloodwork[parquet,excel] @ git+https://github.com/Baki-B/bloodwork"`. Needs Python 3.10 and pandas 2.0 or
+Reads csv, tsv, json, jsonl and arff, packed or not, from your disk or from an address, and finds out by itself where the table
+begins, what separates the cells and how the letters are encoded. Parquet and Excel need
+`pip install "bloodwork[parquet,excel] @ git+https://github.com/Baki-B/bloodwork"`. Needs Python 3.10 and pandas 2.0 or
 newer, and nothing else. Nothing leaves your computer. A million rows take about 10 seconds.
 
 ## What it cannot do

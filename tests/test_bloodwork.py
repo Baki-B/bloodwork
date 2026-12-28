@@ -1,9 +1,13 @@
 """Every fault is put into a clean table on purpose. Its own test must find it, and the other tests must stay quiet."""
 
+import http.server
 import json
 import subprocess
 import sys
+import threading
 import warnings
+import zipfile
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -167,7 +171,7 @@ def broken(d):
 
 
 def space_in_name(d):
-    d.rename(columns={"age": " age"}, inplace=True)
+    d.columns = [" age" if c == "age" else c for c in d.columns]
 
 
 def typo(d):
@@ -233,7 +237,7 @@ def two_flags(d):
 
 
 def sorted_file(d):
-    d.sort_values("left", inplace=True)
+    return d.sort_values("left")
 
 
 def no_answer(d):
@@ -242,7 +246,13 @@ def no_answer(d):
 
 
 def rare(d):
-    d.drop(d[d.left == 1].index[12:], inplace=True)
+    return d.drop(d[d.left == 1].index[12:])
+
+
+def put(fault, d):
+    """Most faults are put into the table itself, some return a new one."""
+    new = fault(d)
+    return d if new is None else new
 
 
 FAULTS = [
@@ -291,11 +301,12 @@ FAULTS = [
 @pytest.mark.parametrize("fault, expected", FAULTS, ids=lambda f: getattr(f, "__name__", ""))
 def test_each_fault_is_found_and_nothing_else(fault, expected, tmp_path):
     d = clean()
-    fault(d)
+    d = put(fault, d)
     assert set(flags(d, tmp_path)) - ({"signal"} if fault is rare else set()) == expected
 
 
 KEEPS = {
+    zeros,
     two_units,
     ceiling,
     sorted_file,
@@ -311,13 +322,13 @@ KEEPS = {
 
 @pytest.mark.parametrize(
     "faults",
-    [[f] for f, _ in FAULTS if f not in KEEPS] + [[leak, twins, constant, copies, zeros, money, leading_zeros, space_in_name, broken]],
+    [[f] for f, _ in FAULTS if f not in KEEPS] + [[leak, twins, constant, copies, money, leading_zeros, space_in_name, broken]],
     ids=lambda f: "+".join(x.__name__ for x in f),
 )
 def test_the_repair_script_repairs(faults, tmp_path, monkeypatch):
     d = clean()
     for fault in faults:
-        fault(d)
+        d = put(fault, d)
     report = report_of(d, tmp_path)
     monkeypatch.chdir(tmp_path)
     exec(compile(report.script(), "script", "exec"), {})
@@ -328,7 +339,7 @@ def test_the_repair_script_repairs(faults, tmp_path, monkeypatch):
 def test_every_finding_has_words_and_the_shown_code_runs(tmp_path):
     for fault, _ in FAULTS:
         d = clean()
-        fault(d)
+        d = put(fault, d)
         report = report_of(d, tmp_path)
         for r in report.findings:
             for lang in UI:
@@ -1252,6 +1263,134 @@ def test_names_of_what_is_written(file, name):
 
 def test_layout_of_nothing():
     assert layout("x", "t.csv") == {} and layout("\n\n", "t.csv") == {}
+
+
+def test_a_zero_is_only_removed_where_it_is_impossible():
+    d = clean()
+    d["weight"] = d["age"] + 40
+    d.loc[rows(d), ["weight", "pay"]] = 0
+    report = check(d, "left")
+    assert "A 0 is not possible there" not in report.text() and "Were these measured, or left out?" in report.text()
+    script = report.script()
+    assert "\ndf['weight'] = df['weight'].mask(df['weight'] == 0)" in script and "A 0 is not possible there" in script
+    assert "#       df['pay'] = df['pay'].mask(df['pay'] == 0)" in script
+
+
+# ---------- files of all kinds ----------
+
+CSV = clean().to_csv(index=False)
+
+
+def test_packed_files(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    for name, module in (("t.csv.gz", "gzip"), ("t.csv.bz2", "bz2"), ("t.csv.xz", "lzma")):
+        Path(name).write_bytes(pytest.importorskip(module).compress(CSV.encode()))
+        report = check(name)
+        assert report.sample.n == N and f"df = pd.read_csv('{name}')" in report.script()
+        Path(name).write_bytes(Path(name).read_bytes()[:900])
+        with pytest.raises(ValueError, match="is damaged"):
+            check(name)
+
+
+def test_a_zip_file_from_a_mac(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with zipfile.ZipFile("t.zip", "w") as z:
+        z.writestr("data/", "")
+        z.writestr("data/t.csv", CSV)
+        z.writestr("__MACOSX/data/._t.csv", b"\0\5\x16\7")
+        z.writestr("data/.DS_Store", b"\0")
+    report = check("t.zip")
+    assert report.sample.n == N and "ZipFile('t.zip').open('data/t.csv')" in report.text()
+    space = {}
+    exec(report.script(), space)
+    assert len(space["df"]) == N
+    with zipfile.ZipFile("two.zip", "w") as z:
+        z.writestr("train.csv", CSV)
+        z.writestr("test.csv", CSV)
+    with pytest.raises(ValueError, match=r"holds 2 files: train.csv, test.csv\. Unpack it"):
+        check("two.zip")
+
+
+@pytest.mark.parametrize(
+    "start, what",
+    [
+        (b"\n<!DOCTYPE html>\n<html><body>1, 2</body></html>", "a web page, not a table"),
+        (b"%PDF-1.4\n%\xe2\xe3\n1 0 obj, 2\n", "a PDF, not a table"),
+        (b"SQLite format 3\0" + bytes(4000), "a database, not a table"),
+        (b"\x80\4\x95\n\0\0\0", "a pickle, not a table"),
+        (b"version https://git-lfs.github.com/spec/v1\noid sha256:4d7a\nsize 12345\n", "git lfs pull"),
+        (bytes(range(256)) * 9, "not a table in text form"),
+        (b"@relation x\n@attribute a real\n@data\n{0 1, 3 5}\n", "ARFF file of a kind"),
+    ],
+)
+def test_what_is_no_table_gets_a_plain_answer(start, what, tmp_path):
+    (tmp_path / "t.csv").write_bytes(start)
+    with pytest.raises(ValueError, match=what):
+        check(tmp_path / "t.csv")
+
+
+def test_what_is_in_a_file_counts_and_not_its_name(tmp_path):
+    clean().to_parquet(tmp_path / "t.parquet")
+    (tmp_path / "t.parquet").rename(tmp_path / "parquet.csv")
+    clean().to_excel(tmp_path / "t.xlsx", index=False)
+    (tmp_path / "t.xlsx").rename(tmp_path / "excel.csv")
+    (tmp_path / "text.xls").write_text(CSV.replace(",", "\t"))
+    for name, how in (("parquet.csv", "read_parquet"), ("excel.csv", "read_excel"), ("text.xls", "read_csv")):
+        report = check(tmp_path / name)
+        assert (report.sample.n, report.sample.reader) == (N, how)
+
+
+def test_arff(tmp_path):
+    rows = [f"{i % 9}.5, ?, 'very, good'" if i % 7 else f"{i % 5}.1, 3, bad" for i in range(90)]
+    head = [
+        "% Fisher's paper",
+        "@RELATION x",
+        "@ATTRIBUTE length REAL",
+        "@attribute 'petal width' numeric",
+        "@attribute class {bad,'very, good'}",
+    ]
+    (tmp_path / "t.arff").write_text("\n".join([*head, "", "@DATA", *rows, "%"]) + "\n")
+    report = check(tmp_path / "t.arff")
+    assert [c.name for c in report.sample.columns] == ["length", "petal width", "class"] and report.sample.n == 90
+    assert set(report.sample.by_name["class"].texts) == {"bad", "very, good"} and report.sample.by_name["petal width"].filled == 13
+    assert "disguised_blanks" not in {r.test for r in report.findings}  # "?" is how this format writes a blank
+    assert "The file has no column names" not in report.text()
+
+
+def test_a_file_on_the_web(tmp_path):
+    (tmp_path / "t.csv").write_text(CSV)
+    with http.server.ThreadingHTTPServer(
+        ("127.0.0.1", 0), partial(http.server.SimpleHTTPRequestHandler, directory=str(tmp_path))
+    ) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        at = f"http://127.0.0.1:{server.server_address[1]}/"
+        report = check(at + "t.csv?raw=1")
+        assert (report.sample.name, report.sample.n) == ("t.csv", N) and f"pd.read_csv('{at}t.csv?raw=1')" in report.script()
+        with pytest.raises(ValueError, match="could not be fetched: HTTP Error 404"):
+            check(at + "missing.csv")
+        server.shutdown()
+
+
+@pytest.mark.parametrize(
+    "text, what",
+    [
+        ('{"a": 1}\n{"a": 2}\n{"a":\n', "line 3, Expecting value"),
+        ('{"count": 2, "results": [{"a": 1}, {"a": 2}]}', "holds its table under 'results'"),
+        ('{"data": [{"a": 1}, {"a": 2}]}', "holds its table under 'data'"),
+        ('{"a": [1, 2, 3], "b": [1]}', "does not hold a table: All arrays"),
+        ('{"message": "Not Found"}', "does not hold a table"),
+    ],
+)
+def test_json_that_is_no_table(text, what, tmp_path):
+    (tmp_path / "t.json").write_text(text)
+    with pytest.raises(ValueError, match=what):
+        check(tmp_path / "t.json")
+
+
+def test_a_line_of_json_ends_where_the_line_ends(tmp_path):
+    lines = [json.dumps({"i": i, "t": "one\u2028two\u0085three"}, ensure_ascii=False) for i in range(40)]
+    (tmp_path / "t.jsonl").write_text("\n".join(lines), encoding="utf-8")
+    assert check(tmp_path / "t.jsonl").sample.n == 40
 
 
 # ---------- names and rows of a DataFrame ----------

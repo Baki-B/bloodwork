@@ -126,7 +126,7 @@ class Report:
 
     def _reading(self):
         """Only when the plain call, such as pd.read_csv(file), would get it wrong."""
-        return reading(self.sample).removeprefix("df = ") if self.sample.told else ""
+        return reading(self.sample).removeprefix("df = ") if self.sample.told or self.sample.inside else ""
 
     def _steps(self):
         gone = set()
@@ -216,7 +216,7 @@ class Report:
         if self.usable:
             out.append(ui["points"])
         if any(r.test in ("broken_rules", "stray_values", "contradictions", "wrong_answers") for r in self.findings):
-            first = self.sample.told.get("skiprows", 0) + (1 if self.sample.unnamed else 2)
+            first = self.sample.told.get("skiprows", 0) + (1 if self.sample.headless else 2)
             lines = self.sample.reader in ("read_csv", "read_excel")
             out.append(ui["counted"] + (" " + ui["first_line"].format(k=first) if lines else ""))
         return [x for x in (*out, *more) if x]

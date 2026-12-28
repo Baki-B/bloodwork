@@ -10,7 +10,10 @@ Reading files
 - Files written by R with row names no longer have their columns shifted by one. Columns made with spaces are read, and so is text in single quotation marks.
 - Files that are not UTF-8 are recognised by their letters: Russian, Greek, Hebrew, Arabic, Thai, Chinese, Japanese, Korean and Central European ones, not only Western and Turkish. So are files from an old Mac. A few broken bytes in a UTF-8 file no longer spoil all other letters.
 - A column of `$1,200` in a file with one column is no longer cut at the comma. Cells without a column name are never dropped without a word.
-- Zip files with one table in them, `.xlsm`, the largest sheet when the first one is only a cover.
+- What counts is what is in a file and not its name: a text file called `.xls`, a workbook called `.csv`. A web page, a PDF or a database that pretends to be a table gets a plain answer.
+- `.bz2`, `.xz`, `.arff`, `.xlsm`, zip files with one table in them (also from a Mac, which adds files of its own), and the largest sheet when the first one is only a cover.
+- The address of a file on the web: `bloodwork https://…/titanic.csv`.
+- JSON lines are no longer cut at rare line marks inside of a text, and a damaged line is named.
 - In Python: whatever pandas can turn into a table, and lazy frames of polars.
 
 Safety
@@ -34,6 +37,7 @@ New
 
 Repairs
 
+- Zeros are only removed where a zero is impossible, such as in a blood pressure. For a fare or a salary the script shows the line and leaves the decision to you.
 - The same column name twice, tables with row names of their own, and cells that hold lists get code that works.
 - The report says that rows are counted from 0, and which line of the file that is.
 - Errors are one line that says what to do, not a traceback.
