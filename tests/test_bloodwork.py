@@ -1425,6 +1425,22 @@ def test_sentences_are_not_read_and_the_report_says_so():
     assert "cannot read sentences (note)" in check(d, "y").text() and "sentences" not in check(d).text().replace("Teach", "")
 
 
+def test_a_month_has_no_day_to_compare():
+    r = np.random.default_rng(6)
+    start = pd.Timestamp("2022-01-01") + pd.to_timedelta(r.integers(0, 700, 400), unit="D")
+    end = start + pd.to_timedelta(r.integers(0, 200, 400), unit="D")
+    d = pd.DataFrame({"start_date": start.astype(str), "end_month": end.strftime("%Y-%m")})  # the same month at times
+    assert check(d)["broken_rules"].details["kept"][0]["columns"] == ["start_date", "end_month"]
+
+
+def test_customer_numbers_are_no_shift(tmp_path):
+    d = clean()
+    d["customer_id"] = np.arange(N) * 7 % 991 + 1000
+    other = clean().assign(customer_id=np.arange(N) * 7 % 991 + 90000)
+    report = report_of(d, tmp_path, test=other.iloc[::-1])
+    assert "customer_id" not in {c[0] for c in report["drift"].details["columns"]}
+
+
 def test_a_year_that_explains_the_answer_is_no_leak():
     year, month = np.divmod(np.arange(144), 12)
     d = pd.DataFrame({"year": year + 1949, "month": month + 1, "passengers": 120 + 30 * year + 25 * np.sin(month / 2)})

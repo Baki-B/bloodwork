@@ -6,7 +6,7 @@ import numpy as np
 
 from .answer import dates_of
 from .forest import grid, points, votes
-from .sample import Column, Sample
+from .sample import LABEL, Column, Sample
 from .table import by_coincidence, share, unlikely
 
 
@@ -74,8 +74,8 @@ def drift(s, other, target=None, known=None):
         gap -= 2.6 * np.sqrt(both * (1 - both) * (1 / c.n + 1 / o.n))
         if gap > 0:
             found.append([c.name, float(gap), "blank", c.missing / c.n, o.missing / o.n])
-        if min(c.filled, o.filled) < 30:
-            continue
+        if min(c.filled, o.filled) < 30 or c.is_label or o.is_label or c.is_whole and LABEL.search(c.name):
+            continue  # other customers have other numbers
         noise = 1.63 * np.sqrt((c.filled + o.filled) / (c.filled * o.filled))
         if c.is_number and o.is_number:
             a, b = (np.sort(x[np.isfinite(x)]) for x in (c.numbers(), o.numbers()))

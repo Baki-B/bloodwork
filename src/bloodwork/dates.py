@@ -114,6 +114,7 @@ class Dates:
             self.when[i] = y * 372 + m * 31 + d + min(clock, 0.99999)
             self.placeholder[i] = (y, m, d) in PLACEHOLDERS
         self.share = sum(self.styles.values()) / max(int(np.sum(counts)), 1)
+        self.monthly = set(self.styles) <= {"2024-12", "12/2024", "Dec 2024", "Dec-24"}
         self.rises = bool((np.diff(self.when[np.argsort(np.asarray(texts, str))]) >= 0).all())  # does sorting the texts sort the dates?
 
     def parts(self):

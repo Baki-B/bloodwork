@@ -127,7 +127,9 @@ def _orders(s):
     dates = [(c, c.scale()) for c in s.columns if c.dates and c.distinct > 5][:MOST]
     for i, (a, x) in enumerate(dates):
         for b, y in dates[i + 1 :]:
-            if not (x[np.isfinite(x)] % 1).any() or not (y[np.isfinite(y)] % 1).any():  # one of them has no time of day
+            if a.dates.monthly or b.dates.monthly:  # one of them has no day, so nobody can say what came first within a month
+                p, q = np.floor((x - 32) / 31), np.floor((y - 32) / 31)
+            elif not (x[np.isfinite(x)] % 1).any() or not (y[np.isfinite(y)] % 1).any():  # one of them has no time of day
                 p, q = np.floor(x), np.floor(y)
             else:
                 p, q = x, y
