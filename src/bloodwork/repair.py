@@ -11,6 +11,7 @@ from .files import stem
 from .letters import unbreak
 from .meaning import never_zero, outside
 from .personal import EMAIL
+from .sample import LABEL
 from .words import visible
 
 # The order in which the steps make sense: first what is a value at all, then how it is written, then rows, then columns
@@ -151,9 +152,12 @@ def code(r, sample, target=None, gone=None, converted=False):
     if t == "constant_columns":
         return drop(d["columns"])
     if t == "twin_columns":
-        return drop(
-            [c for g in d["groups"] for c in ([x for x in g if x != target] if target in g else [x for x in g if x not in gone][1:])]
-        )
+        twins = []
+        for g in d["groups"]:
+            left = [x for x in g if x not in gone and x != target]
+            keep = [] if target in g else [x for x in left if not LABEL.search(x)][:1] or left[:1]  # the name of a drink, not its number
+            twins += [x for x in left if x not in keep]
+        return drop(twins)
     if t == "mixed_columns":
         out, plain, styles = [], [], {}
         for f in d["columns"]:

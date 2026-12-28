@@ -166,7 +166,7 @@ def constant_columns(s):
 def _same_kind(a, b):
     """The groups are the same, but is the meaning? A ward and its code: yes. The latitude and the longitude of ten towns: no."""
     if not a.is_number and not b.is_number:
-        return True
+        return bool(a.dates) == bool(b.dates)  # a drink and the day on which its recipe was changed
     if a.is_number and b.is_number:  # the one has to rise with the other, or fall
         if LABEL.search(a.name) and LABEL.search(b.name):
             return True
@@ -176,7 +176,7 @@ def _same_kind(a, b):
         return bool(len(x) > 2 and x.std() > 0 and y.std() > 0 and abs(np.corrcoef(x, y)[0, 1]) >= 0.95)
     number, word = (a, b) if a.is_number else (b, a)
     high = np.abs(number.values[np.isfinite(number.values)]).max(initial=0)
-    return bool(number.distinct <= 2 or number.is_whole and (LABEL.search(number.name) or high < 1000 and not word.dates))
+    return bool(not word.dates and (number.distinct <= 2 or number.is_whole and (LABEL.search(number.name) or high < 1000)))
 
 
 def twin_columns(s):
@@ -250,9 +250,10 @@ def twin_columns(s):
 
 def mixed_columns(s):
     found = [[c.name, "strangers", c.strangers[:3], len(c.strangers)] for c in s.columns if c.strangers]
-    found += [
-        [c.name, "written", [str(c.texts[np.argmax(np.where(c.disguised, 0, c.counts))])], list(c.written)] for c in s.columns if c.written
-    ]
+    for c in s.columns:
+        if c.written:  # the most common text that shows why pandas sees no number
+            plain = np.array([str(t).strip().lstrip("-").replace(".", "", 1).isdigit() for t in c.texts])
+            found.append([c.name, "written", [str(c.texts[np.argmax(np.where(c.disguised | plain, 0, c.counts))])], list(c.written)])
     found += [[c.name, "units", [u for u, _ in c.units], [k for _, k in c.units]] for c in s.columns if c.units]
     return len({f[0] for f in found}), {"columns": found}
 

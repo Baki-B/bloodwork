@@ -1270,6 +1270,19 @@ def test_layout_of_nothing():
     assert layout("x", "t.csv") == {} and layout("\n\n", "t.csv") == {}
 
 
+def test_of_two_twins_the_one_that_people_can_read_stays():
+    d = clean().assign(row_id=lambda d: d["job"].map({"nurse": 11, "driver": 12, "teacher": 13}))[["row_id", "job", "age", "left"]]
+    d["changed"] = d["job"].map({"nurse": "2020-01-05", "driver": "2020-03-01", "teacher": "2021-07-09"})
+    report = check(d, "left")
+    assert report["twin_columns"].details["groups"] == [["row_id", "job"]]  # the day is something else
+    assert "df = df.drop(columns=['row_id'])" in report.script()
+
+
+def test_the_example_shows_what_is_wrong():
+    d = pd.DataFrame({"votes": ["1"] * 9 + [f"{x:,}" for x in range(990, 1030)]})
+    assert "votes is stored as text, such as “1,000”" in check(d).text()
+
+
 def test_a_zero_is_only_removed_where_it_is_impossible():
     d = clean()
     d["weight"] = d["age"] + 40
