@@ -4,6 +4,7 @@ The text is read before pandas gets a chance to interpret it. Leading zeros, "?"
 
 from __future__ import annotations
 
+import errno
 import csv
 import gzip
 import json
@@ -512,6 +513,8 @@ def _read_json(path, opener, lines):
 
 def read(path) -> Sample:
     path = Path(path)
+    if path.is_dir():  # Windows would say "permission denied"
+        raise IsADirectoryError(errno.EISDIR, "this is a folder", str(path))
     low = path.name.lower()
     opener = gzip.open if low.endswith(".gz") else open
     low = low.removesuffix(".gz")
