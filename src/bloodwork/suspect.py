@@ -82,13 +82,18 @@ def number_evidence(said, y):
     }
 
 
+def cautious(points):
+    """Where the model knows little, unusual rows look like wrong answers. Below 75 points it takes more evidence, below 60 the most."""
+    return 0.3 * np.clip((0.75 - points) / 0.15, 0, 1)
+
+
 def score(evidence, kind):
-    """Above 0 there are more wrong answers in the table than nature explains. 10 of 100 untouched public tables get there."""
+    """Above 0 there are more wrong answers in the table than nature explains. 8 of 100 untouched public tables get there."""
     j = learnt()[kind]
     x = np.array([evidence[name] for name in j["names"]])
     if "weights" in j:
         return float(x @ np.array(j["weights"]) + j["base"])
-    out = j["base"]
+    out = j["base"] - cautious(evidence["points"])
     for feature, cut, left, right, value in j["trees"]:
         i = 0
         while feature[i] >= 0:

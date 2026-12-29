@@ -35,7 +35,7 @@ from corpus import load  # noqa: E402
 from bloodwork.answer import Target  # noqa: E402
 from bloodwork.forest import DEPTH, points, votes  # noqa: E402
 from bloodwork.sample import Sample  # noqa: E402
-from bloodwork.suspect import class_doubt, class_evidence, number_evidence  # noqa: E402
+from bloodwork.suspect import cautious, class_doubt, class_evidence, number_evidence  # noqa: E402
 
 warnings.simplefilter("ignore")
 CHECK = {
@@ -317,6 +317,8 @@ def teach(R, kind, family):
     of = clean & bench if name[clean & bench].nunique() >= 50 else clean
     weight, order = 1 / name[of].map(name[of].value_counts()).to_numpy(), np.argsort(unseen[of])
     limit = float(unseen[of][order][np.searchsorted(np.cumsum(weight[order]) / weight.sum(), 0.9)])
+    if kind == "class":  # and more is asked for where the model knows little: there it was wrong three times as often
+        unseen -= cautious(np.array([r["evidence"]["points"] for r in R]))
     clean &= use == "exam"
     print(f"\n{kind}: {len(R)} runs, {len(set(F))} families. Found among unseen tables, benchmark tables | others:")
     print("  untouched     ", *[f"{(unseen[clean & g] > limit).mean():6.0%}" for g in (bench, ~bench)])
