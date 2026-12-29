@@ -7,6 +7,7 @@ This project follows [semantic versioning](https://semver.org). While the versio
 Reading files
 
 - The table is found wherever it begins: below a title, below comments, below the `sep=;` line that Excel writes. What was left out is said in the report.
+- Notes below a table, such as `Source: …` in the last lines of a spreadsheet, are left out, and the report says so.
 - Files written by R with row names no longer have their columns shifted by one. Columns made with spaces are read, and so is text in single quotation marks.
 - Files that are not UTF-8 are recognised by their letters: Russian, Greek, Hebrew, Arabic, Thai, Chinese, Japanese, Korean and Central European ones, not only Western and Turkish. So are files from an old Mac. A few broken bytes in a UTF-8 file no longer spoil all other letters.
 - A column of `$1,200` in a file with one column is no longer cut at the comma. Cells without a column name are never dropped without a word.

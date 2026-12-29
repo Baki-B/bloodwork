@@ -439,7 +439,9 @@ class Column:
 
 
 class Sample:
-    def __init__(self, frame: pd.DataFrame, name="data", raw=False, path=None, reader=None, told=None, broken=0, sheets=1, inside=None):
+    def __init__(
+        self, frame: pd.DataFrame, name="data", raw=False, path=None, reader=None, told=None, broken=0, sheets=1, inside=None, footer=0
+    ):
         """reader, told: the function of pandas that reads this file properly, and what it has to be told. inside: which file of a zip."""
         if not len(frame.columns):
             raise ValueError(f"{name} has no columns")
@@ -448,7 +450,7 @@ class Sample:
         self.name = name
         self.path = str(path) if path is not None else None
         self.reader, self.told, self.inside = reader, told or {}, inside
-        self.broken = broken  # rows with too many cells, left out
+        self.broken, self.footer = broken, footer  # rows with too many cells and notes at the end, left out
         self.sheets = sheets  # an Excel file can hold several, the first one is looked at
         self.n = len(frame)
         self.columns, seen = [], {}

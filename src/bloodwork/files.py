@@ -309,6 +309,24 @@ def _uneven(file, told):
     return pd.DataFrame(rows, columns=names, dtype=object), broken
 
 
+NOTE = re.compile(
+    r"(sources?|notes?|remarks?|kaynak|not|quelle|anmerkung|fuente|nota|fonte|copyright|last updated|generated|data from)\b|[*†‡©¹²³]|\(?\d\)",
+    re.I,
+)
+
+
+def _footer(frame):
+    """How many lines at the end hold nothing but a note, such as "Source: ...", together with the blank ones above them?"""
+    tail = [["" if x is None or x != x else str(x).strip() for x in row] for row in frame.iloc[-30:].itertuples(index=False)]
+    k = notes = 0
+    for row in reversed(tail):
+        if len(row) < 2 or any(row[1:]) or row[0] and not NOTE.match(row[0]) and len(row[0]) < 40:
+            break
+        k, notes = k + 1, notes + bool(row[0])
+    above = frame.iloc[: len(frame) - k, 0].astype(str).str.len()
+    return k if notes and len(above) >= 5 and above.median() < 25 else 0
+
+
 def _read_text(file):
     with file.open() as f:
         raw = f.read(LOOK)
@@ -348,7 +366,11 @@ def _read_as(file, raw, enc, errors):
                 f"{file.path.name} does not look like a table: {broken} of {len(frame) + broken} rows have more cells than the first one"
             ) from None
         told["on_bad_lines"] = "skip"
-    return Sample(frame, file.path.name, raw=True, path=file.path, reader="read_csv", told=told, broken=broken, inside=file.inside)
+    if k := _footer(frame):
+        frame, told["nrows"] = frame.iloc[: len(frame) - k], len(frame) - k
+    return Sample(
+        frame, file.path.name, raw=True, path=file.path, reader="read_csv", told=told, broken=broken, inside=file.inside, footer=k
+    )
 
 
 def _arff(file, head):
@@ -442,7 +464,9 @@ def _read_excel(path):
         if skip:
             told["skiprows"] = skip
         frame = pd.read_excel(book, sheet_name=sheet, skiprows=skip, dtype=object, keep_default_na=False)
-        return Sample(frame, path.name, raw=True, path=path, reader="read_excel", told=told, sheets=len(book.sheet_names))
+        if k := _footer(frame):
+            frame, told["nrows"] = frame.iloc[: len(frame) - k], len(frame) - k
+        return Sample(frame, path.name, raw=True, path=path, reader="read_excel", told=told, sheets=len(book.sheet_names), footer=k)
 
 
 def stem(name):

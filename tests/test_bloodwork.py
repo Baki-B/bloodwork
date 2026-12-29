@@ -1568,6 +1568,29 @@ def test_a_file_of_words_without_names(tmp_path):
     assert not check(tmp_path / "t.csv").sample.unnamed
 
 
+def test_notes_below_the_table(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    d = clean().iloc[:60]
+    below = pd.DataFrame(
+        {d.columns[0]: [None, "Source: Statistical Office", "1) People who moved in the middle of the year are counted twice"]}
+    )
+    both = pd.concat([d, below], ignore_index=True)
+    both.to_csv("t.csv", index=False)
+    both.to_excel("t.xlsx", index=False)
+    for name in ("t.csv", "t.xlsx"):
+        report = check(name)
+        assert report.sample.n == 60 and "The last 3 lines hold only notes and were left out." in " ".join(report.text().split())
+        space = {"pd": pd}
+        exec(reading(report.sample), space)
+        assert len(space["df"]) == 60 and pd.api.types.is_numeric_dtype(space["df"][d.columns[0]]) == pd.api.types.is_numeric_dtype(
+            d[d.columns[0]]
+        )
+    pd.DataFrame({"review": ["I liked this one a lot, and so did my cat and my neighbours"] * 9, "stars": [5] * 7 + [None] * 2}).to_csv(
+        "t.csv", index=False
+    )
+    assert check("t.csv").sample.n == 9  # long texts are what this table is about
+
+
 def test_short_forms_of_the_same_word():
     r = np.random.default_rng(22)
     d = pd.DataFrame(

@@ -114,6 +114,8 @@ class Report:
             notes.append(ui["sheet" if "sheet_name" in told else "sheets"].format(n=s.sheets, name=told.get("sheet_name")))
         if told.get("skiprows"):
             notes.append(ui["skipped" if told["skiprows"] > 1 else "skipped_one"].format(n=told["skiprows"]))
+        if s.footer:
+            notes.append(ui["footer" if s.footer > 1 else "footer_one"].format(n=s.footer))
         if s.unnamed:
             notes.append(ui["unnamed"])
         elif "names" in told and told["names"][0] == "Unnamed: 0":
