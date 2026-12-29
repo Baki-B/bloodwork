@@ -1397,6 +1397,18 @@ def test_rows_without_a_name_are_not_one_person():
     assert "same_group" not in {x.test for x in check(d, "result").findings}
 
 
+def test_one_question_for_columns_that_are_named_alike():
+    r = np.random.default_rng(15)
+    d = pd.DataFrame(
+        {f"gene{i}": r.normal(5, 1, 60).round(3) for i in range(40)} | {"age": r.integers(20, 80, 60), "# of rooms": r.integers(1, 9, 60)}
+    )
+    question = ask(d)
+    assert question.count("gene") == 1 and '- "gene#" (40 columns, # stands for a number, one answer is enough): numbers' in question
+    report = check(d, notes={"gene#": {"lowest": 4, "means": "how active a gene is"}, "# of rooms": {"highest": 9}})
+    assert len(report.sample.notes) == 41 and not report.unknown
+    assert report["impossible_values"].level
+
+
 def test_lifeboats_are_no_numbers():
     r = np.random.default_rng(14)
     boat = r.choice([*map(str, range(1, 17))] * 6 + ["A", "B", "C", "D", "C D", "13 15"], 500).astype(object)

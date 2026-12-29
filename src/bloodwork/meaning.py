@@ -301,6 +301,7 @@ ASK = {
         "many": "{n} different texts",
         "personal": "personal data",
         "one": "always the same value",
+        "alike": "({n} columns, # stands for a number, one answer is enough)",
     },
     "tr": {
         "about": "Üstünde çalışmadan önce bir tabloyu kontrol ediyorum. Aşağıda sütunlarını görüyorsun, satırlarını görmüyorsun.",
@@ -320,6 +321,7 @@ ASK = {
         "words": "{n} farklı değer, örneğin {v}",
         "many": "{n} farklı metin",
         "personal": "kişisel bilgi",
+        "alike": "({n} sütun, # yerinde bir sayı var, tek cevap yeter)",
         "one": "hep aynı değer",
     },
 }
@@ -331,13 +333,28 @@ def _about(x):
     return f"{x:.0f}" if x == int(x) else f"{x:g}"
 
 
+def _alike(name):
+    return re.sub(r"\d+", "#", name)
+
+
 def question(s, target=None, lang="en"):
     """A question that any assistant can answer, ready to be copied. It holds no row: numbers are rounded, dates are years, and a
     word is only given away when many rows share it."""
-    say, lines = ASK[lang], []
+    say, lines, alike = ASK[lang], [], {}
     for c, r in zip(s.columns, read_as(s)):
         if c.name == target or r["read"] in ("label", "empty"):
             continue
+        alike.setdefault((_alike(c.name), r["read"]), []).append((c, r["holds"]))
+    for c, r in zip(s.columns, read_as(s)):
+        if c.name == target or r["read"] in ("label", "empty"):
+            continue
+        named, family = json.dumps(c.name, ensure_ascii=False), alike[_alike(c.name), r["read"]]
+        if len(family) >= 10:  # gene1 to gene3000: one line and one answer for all of them
+            if c is not family[0][0]:
+                continue
+            named = json.dumps(_alike(c.name), ensure_ascii=False) + " " + say["alike"].format(n=len(family))
+            if c.is_number and all(h for _, h in family):
+                r = r | {"holds": [min(h[0] for _, h in family), max(h[1] for _, h in family)]}
         p = round(100 * (c.missing + c.counts[c.disguised].sum()) / max(c.n, 1))
         blank = say["blank"].format(p=p) if p else ""
         if r["read"] in ("one", "two", "category", "code") and not c.is_number or c.is_number and (c.distinct <= 6 or r["read"] == "code"):
@@ -357,7 +374,7 @@ def question(s, target=None, lang="en"):
             what += say["zeros"].format(p=zero) if zero >= 5 and c.counts[c.values < 0].sum() == 0 else ""
         else:
             what = say["many"].format(n=r["different"]) if r["read"] == "text" else say["personal"]
-        lines.append(f"- {json.dumps(c.name, ensure_ascii=False)}: {what}{blank}")
+        lines.append(f"- {named}: {what}{blank}")
     form = {"known": "before"} if target else {}
     form = json.dumps(
         {"age": {**form, "lowest": 0, "highest": 120, "means": "age in years" if lang == "en" else "yıl olarak yaş"}}, ensure_ascii=False
@@ -426,8 +443,9 @@ def take_notes(s, notes):
     s.notes = {}
     for name, note in read_notes(notes).items() if notes else ():
         real = name if name in s.by_name else loose.get(" ".join(words(name)))
-        if real:
-            s.notes[real] = note
-        else:
+        family = [real] if real else [c.name for c in s.columns if "#" in name and _alike(c.name) == name]
+        for c in family:
+            s.notes[c] = note
+        if not family:
             unknown.append(name)
     return unknown
