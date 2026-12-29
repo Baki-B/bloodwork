@@ -5,7 +5,7 @@ This project follows [semantic versioning](https://semver.org). While the versio
 ## Unreleased
 
 - On the page the report no longer shakes. On Windows a scroll bar inside it came and went without end, depending on the size of the screen.
-- The report explains itself in whole sentences, in English and in Turkish. Up to now it said many things in a few words, such as “age goes up to 640”.
+- The report explains itself in whole sentences, in English and in Turkish. Up to now it said many things in a few words, such as “age has 640”.
 - Each finding gets a reason that fits it. A year written with two digits is no longer explained with the order of day and month, and a rare answer no longer with a common one.
 - On the Turkish page, messages about files that cannot be read are in Turkish too.
 
