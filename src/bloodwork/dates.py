@@ -11,6 +11,7 @@ import numpy as np
 TIME = r"(?:[T ,]+(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?.*)?$"
 STYLES = {
     "2024-12-31": re.compile(r"^\s*(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})" + TIME),
+    "20241231T235959": re.compile(r"^\s*((?:1[5-9]|20)\d{2})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(?:[.,]\d+)?Z?\s*$"),
     "31/12/2024": re.compile(r"^\s*(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})" + TIME),
     "31.12.2024": re.compile(r"^\s*(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})" + TIME),
     "31-12-2024": re.compile(r"^\s*(\d{1,2})-(\d{1,2})-(\d{4}|\d{2})" + TIME),
@@ -99,7 +100,7 @@ class Dates:
                 y, m, d, c = int(a), int(b), 1, a
             elif style in ("12/2024", "Dec 2024", "Dec-24"):
                 y, m, d, c = int(b), int(a) if a.isdigit() else MONTHS.get(a.casefold(), 0), 1, b
-            elif style == "2024-12-31":
+            elif style in ("2024-12-31", "20241231T235959"):
                 y, m, d = int(a), int(b), int(c)
             elif style == "31 Dec 2024":
                 y, m, d = int(c), MONTHS.get(b.casefold(), 0), int(a)

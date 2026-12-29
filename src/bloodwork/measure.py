@@ -27,7 +27,8 @@ def measure(s: Sample, target=None, other: Sample | None = None):
             for f in ANSWER:
                 out[f.__name__] = found = f(t)
                 if f in (answer_leak, formula_leak) and found:
-                    t.leaks += found[1].get("found", [])
+                    t.leaks += [c for c in found[1].get("found", []) if c not in t.leaks]
+                    t.perhaps = [c for c in t.perhaps if c not in found[1].get("found", [])]
                     t.perhaps += [c for c in found[1].get("found", []) if f is answer_leak and t.told[c] < SURE]
                 if f is formula_leak and not (found and found[0]):
                     _honest(out.get("answer_leak"), t)

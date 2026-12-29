@@ -17,6 +17,7 @@ import pytest
 
 from bloodwork import ask, check
 from bloodwork.__main__ import main
+from bloodwork.answer import dates_of
 from bloodwork.demo import TARGET, table
 from bloodwork.files import layout, stem
 from bloodwork.judge import PANELS, WEIGHT, reference
@@ -1395,6 +1396,48 @@ def test_rows_without_a_name_are_not_one_person():
     d["winner"] = np.where(home > away, d["a"], np.where(home < away, d["b"], None))
     d["result"] = np.where(home > away, "home", np.where(home < away, "away", "draw"))
     assert "same_group" not in {x.test for x in check(d, "result").findings}
+
+
+def test_ways_to_write_a_moment():
+    r = np.random.default_rng(16)
+    day = np.sort(r.integers(0, 900, 800))
+    y = (day / 900 + r.normal(0, 0.05, 800)).round(3)  # it grows with the days
+    d = (
+        pd.DataFrame({"x": r.normal(size=800).round(3), "z": r.normal(size=800).round(3), "y": y})
+        .sample(frac=1, random_state=1)
+        .reset_index(drop=True)
+    )
+    when = pd.Timestamp("2021-01-01") + pd.to_timedelta(pd.Series(day).sample(frac=1, random_state=1).reset_index(drop=True), unit="D")
+    for style in ("%Y-%m-%d", "%Y%m%dT%H%M%S", "%Y%m%d", "seconds"):
+        d["time"] = (when - pd.Timestamp(0)) // pd.Timedelta("1s") if style == "seconds" else when.dt.strftime(style)
+        assert dates_of(Sample(d).by_name["time"]) is not None, style
+
+
+def test_an_exam_by_time_that_may_know_the_weekday():
+    r = np.random.default_rng(17)
+    day = pd.date_range("2022-01-01", periods=900, freq="D")
+    d = pd.DataFrame({"day": day.strftime("%Y-%m-%d"), "x": r.normal(size=900).round(3)})
+    d["sold"] = (50 * (day.day_of_week >= 5) + np.arange(900) / 30 + r.normal(0, 3, 900)).round(1)
+    order = check(d, "sold")["time_order"].details
+    assert order["mixed"] > 40  # without the weekday it would know nothing
+
+
+def test_a_strong_part_belongs_to_the_sum():
+    r = np.random.default_rng(18)
+    registered, casual = r.gamma(2, 90, 1500).round(), r.gamma(1, 12, 1500).round()
+    d = pd.DataFrame({"registered": registered, "casual": casual, "heat": r.normal(20, 6, 1500).round(1), "count": registered + casual})
+    report = check(d, "count")
+    assert report["answer_leak"].details["found"] == ["registered"]
+    assert set(report["formula_leak"].details["columns"]) == {"registered", "casual"} and report["formula_leak"].details["with"] > 95
+
+
+def test_zeros_among_prices_and_years():
+    r = np.random.default_rng(19)
+    d = pd.DataFrame(
+        {"price": r.gamma(3, 50, 3000).round() + 10, "yr_renovated": np.where(r.random(3000) < 0.95, 0, r.integers(1950, 2015, 3000))}
+    )
+    d.loc[:6, "price"] = 0
+    assert [f[0] for f in check(d)["zero_blanks"].details["columns"]] == ["yr_renovated", "price"]
 
 
 def test_one_question_for_columns_that_are_named_alike():

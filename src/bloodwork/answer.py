@@ -108,7 +108,7 @@ class Target:
         at = self.rows[self.pick]
         X, category = grid(cols, at)
         # energy depends on the hour and sales on the day of the week: a date is more than a point in time
-        parts = [(c.name, np.append(p, 0)[c.codes[at]]) for c in cols if c.dates for p in c.dates.parts()]
+        parts = [((c.name, "part"), np.append(p, 0)[c.codes[at]]) for c in cols if c.dates for p in c.dates.parts()]
         X = np.vstack([X, *(p.astype(np.int16) for _, p in parts)])
         return [c.name for c in cols] + [n for n, _ in parts], X, np.append(category, np.zeros(len(parts), bool))
 
@@ -118,13 +118,17 @@ class Target:
         without:  columns it may not see, besides the leaks
         together: rows with the same number go into the same half, so that nobody is asked about a person he has met
         order:    learn from the first 80% in this order, answer the last 20%
-        seeing:   leaks it may see all the same"""
-        gone = frozenset([*without, *self.leaks]) - frozenset(seeing)
+        seeing:   leaks it may see all the same, and (column, "part") for the hour, the weekday and the month of a date"""
+        gone = self._unseen(without) - frozenset([*seeing, *((n, "part") for n in seeing)])
         if together is None and order is None:
             if gone not in self._plain_exams:
                 self._plain_exams[gone] = self._exam(gone)
             return self._plain_exams[gone]
         return self._exam(gone, together, order)
+
+    def _unseen(self, without=()):
+        gone = {*without, *self.leaks}
+        return frozenset(gone | {(n, "part") for n in gone})
 
     def _exam(self, gone, together=None, order=None, trees=TREES, seed=2):
         names, X, category = self._grid
@@ -152,7 +156,7 @@ class Target:
     def opinion(self):
         """The plain exam with twice as many trees, for a look at single rows. Rows that no tree was asked about are left out."""
         said, seen = self.exam()
-        more, also = self._exam(frozenset(self.leaks), trees=(CLOSE - 1) * TREES, seed=5)
+        more, also = self._exam(self._unseen(), trees=(CLOSE - 1) * TREES, seed=5)
         both = seen & also
         return (said / CLOSE + more * (1 - 1 / CLOSE))[both], np.flatnonzero(both)
 
@@ -323,8 +327,15 @@ def formula_leak(t: Target):
     """casual + registered = total. No column knows the answer alone, together they add up to it."""
     if t.is_class:
         return _pair_leak(t)
-    cols = [c for c in t.others if c.is_number and c.name not in t.leaks and not c.is_label and c.distinct > 2]
-    cols = sorted(cols, key=lambda c: -t.told[c.name])[:60]
+    cols = [c for c in t.others if c.is_number and not c.is_label and c.distinct > 2]
+    cols = sorted(cols, key=lambda c: -t.told[c.name])
+    # a strong part belongs to the sum, but a copy of the answer would hide it
+    rest = [c for c in cols if c.name not in t.leaks]
+    found = _formula(t, cols[:60]) if len(rest) < len(cols) else None
+    return found if found and found[0] else _formula(t, rest[:60])
+
+
+def _formula(t, cols):
     if len(cols) < 2:
         return None
     y, at = t.values[t.quick], t.rows[t.quick]
@@ -363,7 +374,7 @@ def formula_leak(t: Target):
             "weights": [float(v) for v in w[:-1]],
             "rest": float(w[-1]),
             "logs": logs,
-            "with": t.score(),
+            "with": t.score(seeing=names),
             "without": t.score(without=names),
         }
     return 0, {"columns": []}
@@ -440,7 +451,7 @@ def sorted_answers(t):
 
 
 def dates_of(c: Column):
-    """The column as time: dates, years such as 2019 or 82, and days written as 20240131."""
+    """The column as time: dates, years such as 2019 or 82, days written as 20240131, and seconds since 1970."""
     if c.dates:
         return c.scale()
     if not c.is_whole or c.distinct < 3:
@@ -449,11 +460,14 @@ def dates_of(c: Column):
     if v.min() >= 19000101 and v.max() <= 21001231:
         day = (v % 100 >= 1) & (v % 100 <= 31) & (v // 100 % 100 >= 1) & (v // 100 % 100 <= 12)
         return c.numbers() if day.all() else None
+    if any(3e8 * k <= v.min() and v.max() <= 4.2e9 * k for k in (1, 1000)) and SECONDS & set(words(c.name)):
+        return c.numbers()
     long, short = v.min() >= 1500 and v.max() <= 2200, v.min() >= 40 and v.max() <= 99
     named = short and "year" in words(c.name) or long and any(x in c.name.casefold() for x in YEAR)
     return c.numbers() if named else None
 
 
+SECONDS = {"timestamp", "time", "datetime", "date", "ts", "epoch", "unix", "utc", "created"}
 YEAR = ("year", "yr", "yıl", "jahr", "año", "ano", "année")
 
 
@@ -477,7 +491,8 @@ def time_order(t):
     if best[0] < 0.1:
         return 0.0, {"column": best[1]}
     chance = np.random.default_rng(4).random(len(t.rows))
-    mixed, later = t.score(order=chance, without=[best[1]]), t.score(order=best[2], without=[best[1]])
+    how = {"without": [best[1]], "seeing": [(best[1], "part")]}  # it may know the hour and the weekday, but not the day itself
+    mixed, later = t.score(order=chance, **how), t.score(order=best[2], **how)
     return max(0.0, mixed - later), {"column": best[1], "mixed": mixed, "later": later}
 
 

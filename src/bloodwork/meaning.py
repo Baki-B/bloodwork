@@ -95,7 +95,8 @@ def kind_of(c, others=()):
 
 def never_zero(name):
     w = words(name)
-    return {"heart", "rate"} <= set(w) or any(x in NEVER_ZERO for x in w) and not any(x in OTHER for x in w)
+    never = NEVER_ZERO | set(KINDS["year"][0].split())
+    return {"heart", "rate"} <= set(w) or any(x in never for x in w) and not any(x in OTHER for x in w)
 
 
 def outside(c, low, high):

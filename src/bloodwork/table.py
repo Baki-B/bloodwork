@@ -9,10 +9,11 @@ import pandas as pd
 
 from .dates import MONTHS
 from .letters import unbreak
-from .meaning import impossible_values
+from .meaning import impossible_values, kind_of
 from .names import is_naming, is_time, words
 from .nodata import blank_rows, names_again, totals
-from .personal import EMAIL, kind_of
+from .personal import EMAIL
+from .personal import kind_of as personal_kind
 from .rules import broken_rules
 from .sample import EXACT, Column, Sample
 
@@ -67,7 +68,10 @@ def zero_blanks(s):
         lower = up[up <= median]
         step = np.diff(lower).max() if len(lower) > 1 else median
         usual = np.median(np.diff(up[:11]))  # years of school go 0, 2, 3, 4, 5: no gap worth a question
-        if up[0] > max(0.1 * median, step) and up[0] >= 4 * usual and 2 <= zeros < 0.6 * c.filled:
+        kind = (kind_of(c) or [None])[0]
+        year = kind == "year" and up[0] >= 1000 and up[-1] <= 2100  # renovated in the year 0: never
+        far = up[0] > max((0.05 if kind == "money" else 0.1) * median, step) and up[0] >= 4 * usual
+        if zeros >= 2 and (year or far and zeros < 0.6 * c.filled):
             found.append([c.name, zeros, float(up[0])])
     found.sort(key=lambda f: -f[1])
     return share(sum(f[1] for f in found), s.n * len(s.columns)), {"columns": found}
@@ -475,7 +479,7 @@ def personal_data(s):
     """E-mail addresses, card numbers and the like: columns made of them, and e-mail addresses inside longer texts."""
     found = []
     for c in s.columns:
-        kind = kind_of(c)
+        kind = personal_kind(c)
         if kind:
             found.append([c.name, kind, int(c.counts[~c.disguised].sum())])
         elif c.texts is not None and not c.is_number:
@@ -633,7 +637,8 @@ def stray_values(s):
                 mark = np.zeros(c.distinct, bool)
                 mark[picked] = True
                 mark, following = _slips(s, c, mark, following, up)
-                if mark.any() and not summed[np.append(mark, False)[c.codes]].all():
+                often = c.counts[mark].sum() >= 30 * mark.sum()  # a value that comes thirty times is no slip
+                if mark.any() and not often and not summed[np.append(mark, False)[c.codes]].all():
                     k = int(c.counts[mark].sum())
                     found.append([c.name, k, float(c.values[picked[0]]), float(following), c.rows_with(mark), c.text(picked[0])])
     found.sort(key=lambda f: -abs(f[2] - f[3]) / (abs(f[3]) or 1))

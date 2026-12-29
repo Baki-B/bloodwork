@@ -26,7 +26,8 @@ Fewer false alarms
 
 - `CAFÉ’S`, `NESTLÉ®` and `l’éclat` are not broken, although their letters would also make a word in another alphabet. In 0.3.0 the repair could have spoiled them.
 - Numbers that are names, such as the number of a volcano, have no stray and no capped values. And `paid`, `grid` or `covid` are no longer taken for names because they end in `id`.
-- A song may be called “Empty”, an album “?”, a province Nan, and an airport UNK.
+- A song may be called “Empty”, an album “?”, a province Nan, a host Na, and an airport UNK.
+- A value that comes thirty times on average is no stray one.
 - Rows that only differ in their number, such as two postcodes of one town, are out of range but not critical, unless a model is to learn from them.
 - Two columns of numbers are only called twins when one rises with the other. The latitude and longitude of ten towns are not.
 - All years of China and India lie far above those of the other countries. Values that belong to whole groups are no strays any more. And a time of day, such as `17:11:40`, decides nothing.
@@ -55,6 +56,8 @@ New
 - `-9.99` and `-0.99` are codes for blanks, as in the measurements of carbon dioxide on Mauna Loa.
 - `NA` among codes of countries is Namibia, among those of continents North America, and pandas reads it as a blank. Excel: `25-Jun` among other texts was `6-25` once, and `2-Sep` the gene SEPT2.
 - `--ignore duplicate_rows` accepts a finding that you have looked at, so that `--strict` can pass.
+- `20141013T000000` is a date, and so are seconds since 1970 in a column called `timestamp`.
+- Zeros among prices are reported when nothing costs less than 10, and years such as `yr_renovated` that are 0.
 - Months without a day (`2024-12`, `Dec 2024`, `Dec-24`, `12/2024`), days as `20241231` and years as `82` are time as well.
 - `M` and `F` next to `Male` and `Female`, `Y` and `N` next to `Yes` and `No`.
 - Quotation marks that lost their last byte, as in `â€œnoâ€`, and `voilÃ ` with a plain space at its end.
@@ -65,6 +68,8 @@ New
 Repairs
 
 - Blank rows and headings are no longer counted as copies of each other.
+- The exam about later dates may know the hour, the weekday and the month, only not the day itself.
+- When a strong column is a part of a sum, the sum is named too: `count = registered + casual`.
 - A total with several parts that are nearly always 0 is understood.
 - Copies are found although a column with a running number has a space behind its name.
 - The example for broken letters shows the place where they are broken.

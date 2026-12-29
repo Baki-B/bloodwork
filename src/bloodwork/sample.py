@@ -131,6 +131,7 @@ UNITS = set(
 MONEY = set("usd eur gbp try tl dollar euro lira".split())
 SIZES = {"k", "m", "mn", "mio", "b", "bn", "million", "billion"}  # €1.2M next to €900K
 GROUPED = re.compile(r"-?\d{1,3}(['\s\u00a0\u202f]\d{3})+([.,]\d+)?")  # 1'200'000 and 1 200 000, but 5'4 is a height
+NAMES_TOO = ["Na", "Nan", "None", "Null", "Nil"]  # a host from Seoul, a province of Thailand
 BOAT = re.compile(r"(?!.{9})(?:\d{1,3}|[A-Za-z])(?:[ /-]?(?:\d{1,3}|[A-Za-z])(?![A-Za-z]))*")
 MEASURED = {w for announced, *_ in KINDS.values() for w in announced.split()}
 CODED = re.compile(r"(?=.*\d)[^\W_]{0,6}[-_./ ]?[\w.\-/]{1,12}")  # A12, 16b, v1, 2.x, 1.2.3
@@ -204,14 +205,9 @@ class Column:
         if titles:  # among thousands of songs one may well be called "Empty" or "?", and Nan is a province
             for i in np.flatnonzero(self.disguised & (self.counts <= max(1, 0.0005 * self.filled))):
                 t = self.texts[i].strip()
-                self.disguised[i] = t.casefold() not in ("missing", "blank", "empty", "unk", "?") and t not in (
-                    "Nan",
-                    "None",
-                    "Null",
-                    "Nil",
-                )
+                self.disguised[i] = t.casefold() not in ("missing", "blank", "empty", "unk", "?") and t not in NAMES_TOO
         elif self.distinct >= 100 and sum(bool(re.search(r"[^\W\d_]{4}", t)) for t in some) >= 0.7 * len(some):
-            self.disguised &= ~((self.counts <= max(1, 0.0005 * self.filled)) & np.isin(self.texts.astype(str), ["Nan", "None"]))
+            self.disguised &= ~((self.counts <= max(1, 0.0005 * self.filled)) & np.isin(self.texts.astype(str), NAMES_TOO))
         if self.distinct >= 100 and sum(bool(CAPITALS.fullmatch(t)) for t in some) >= 0.9 * len(some):
             for i in np.flatnonzero(self.disguised & (self.counts <= 3)):  # NAN is the airport of Nadi, and UNK that of Unalakleet
                 self.disguised[i] = not CAPITALS.fullmatch(self.texts[i])
