@@ -549,9 +549,9 @@ class Sample:
         """reader, told: the function of pandas that reads this file properly, and what it has to be told. inside: which file of a zip.
         short: {row: how many cells it has} for rows that end before the others."""
         if not len(frame.columns):
-            raise ValueError(f"{name} has no columns")
+            raise ValueError(f"{name} has no columns, so there is nothing to examine")
         if not len(frame):
-            raise ValueError(f"{name} has no rows")
+            raise ValueError(f"{name} has no rows, so there is nothing to examine")
         self.name = name
         self.path = str(path) if path is not None else None
         self.reader, self.told, self.inside = reader, told or {}, inside

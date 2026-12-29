@@ -955,7 +955,7 @@ def test_broken_rows_are_counted(tmp_path):
     clean().to_csv(p, index=False)
     p.write_text(p.read_text() + "1,2,3,4,5,6,7,8\n")
     report = check(p, "left")
-    assert report.sample.n == N and "1 row had too many cells" in report.text()
+    assert report.sample.n == N and "1 row had more cells than the table has columns" in " ".join(report.text().split())
 
 
 def test_a_table_without_rows(tmp_path):
@@ -1283,7 +1283,7 @@ def test_two_units_in_one_column_of_numbers(part, factor):
     report = check(d, "left")
     found = report["stray_values"].details["scales"][0]
     assert found[:2] == ["glucose", other.sum()] and found[2] == pytest.approx(max(factor, 1 / factor), rel=0.01)
-    assert "values in glucose look like the others" in tell(report["stray_values"], "en")
+    assert "values in the column glucose look like the others" in tell(report["stray_values"], "en")
     space = {"df": d.copy()}
     exec(code(report["stray_values"], report.sample), space)
     assert space["df"]["glucose"].between(30, 200).all()
@@ -1297,11 +1297,11 @@ def test_a_few_pounds_among_kilograms():
     few, some = d.copy(), d.copy()
     few.loc[7, "weight"], some.loc[:60, "weight"] = "99.5 lbs", d["age"][:61].map("{} lbs".format)
     report = check(few)
-    assert "weight has “99.5 lbs” between the numbers" in report.text()
+    assert "the column weight has “99.5 lbs” between the numbers" in " ".join(report.text().lower().split())
     space = {"df": few, "pd": pd}
     exec(code(report["mixed_columns"], report.sample), space)
     assert np.isnan(space["df"]["weight"][7]) and space["df"]["weight"].notna().sum() == N - 1  # and not 99.5 kg
-    assert "weight mixes units" in check(some).text()
+    assert "The column weight mixes different units" in " ".join(check(some).text().split())
 
 
 def test_namibia_is_no_blank(tmp_path, monkeypatch):
@@ -1310,7 +1310,9 @@ def test_namibia_is_no_blank(tmp_path, monkeypatch):
     d = pd.DataFrame({"iso": codes * 4, "x": np.arange(4 * len(codes)) % 17})
     d.to_csv("t.csv", index=False)
     report = check("t.csv")
-    assert "among country codes it is Namibia" in report.text() and "a piece of the world disappears" in report.text()
+    assert "among country codes it stands for Namibia" in " ".join(
+        report.text().split()
+    ) and "a whole part of the world disappears" in " ".join(report.text().split())
     space = {}
     exec(report.script(), space)
     assert space["df"]["iso"].tolist() == d["iso"].tolist()
@@ -1321,7 +1323,7 @@ def test_namibia_is_no_blank(tmp_path, monkeypatch):
 
 def test_north_america_is_no_blank(tmp_path):
     (tmp_path / "t.csv").write_text("land,where\n" + "".join(f"{i},{x}\n" for i, x in enumerate(["AF", "AS", "EU", "NA", "OC", "SA"] * 9)))
-    assert "it is North America" in " ".join(check(tmp_path / "t.csv").text().split())
+    assert "it stands for North America" in " ".join(check(tmp_path / "t.csv").text().split())
 
 
 def test_files_that_were_put_together(tmp_path, monkeypatch):
@@ -1333,7 +1335,7 @@ def test_files_that_were_put_together(tmp_path, monkeypatch):
     said = " ".join(report.text().split())
     assert (
         re.search(r"Empty cells \S+ found", said)
-        and "7 rows are completely blank." in said
+        and "7 rows are completely blank and hold no information" in said
         and "1 row holds the names of the columns once more." in said
     )
     assert not any(f[1] == "strangers" for f in report["mixed_columns"].details["columns"])
@@ -1361,7 +1363,10 @@ def test_one_hospital_measures_in_another_unit():
     d = pd.DataFrame({"glucose": np.exp(r.normal(4.6, 0.25, 1500)).round(1), "place": r.choice([f"clinic {x}" for x in "ABCDEFGH"], 1500)})
     d.loc[d["place"] == "clinic C", "glucose"] = (d["glucose"] / 18.016).round(1)
     said = " ".join(check(d).text().split())
-    assert "in glucose look like the others divided by 18. Are there two units in it? All of them have “clinic C” in place." in said
+    assert (
+        "in the column glucose look like the others divided by 18, so two different units may have been mixed here. All of them have “clinic C” in the column place."
+        in said
+    )
     d["unit"] = np.where(d["place"] == "clinic C", "mmol/l", "mg/dl")  # then everybody knows
     assert not check(d)["stray_values"].level
 
@@ -1486,12 +1491,16 @@ def test_how_a_column_belongs_to_one_answer():
     team = np.array([f"team {i}" for i in range(40)])
     base = pd.DataFrame({"x": r.normal(size=600) + (y == "won"), "z": r.normal(size=600), "y": y})
     say = lambda **k: check(base.assign(**k), "y").text().replace("\n    ", " ")
-    assert "winner: only blank where the answer is “draw”." in say(winner=np.where(y == "draw", None, r.choice(team, 600)))
-    assert "fee: only filled in where the answer is “lost”." in say(fee=np.where(y == "lost", r.normal(50, 9, 600), np.nan))
-    assert "fee: the same nearly everywhere, except where the answer is “lost”." in say(
+    assert "Only the rows with the answer “draw” are blank in winner." in say(winner=np.where(y == "draw", None, r.choice(team, 600)))
+    assert "Only the rows with the answer “lost” have something filled in for fee." in say(
+        fee=np.where(y == "lost", r.normal(50, 9, 600), np.nan)
+    )
+    assert "Nearly all rows have the same value in fee, and only the rows with the answer “lost” have another one." in say(
         fee=np.where(y == "lost", r.normal(50, 9, 600).round(1), 0)
     )
-    assert "medal is “gold” where the answer is “won”, and nowhere else." in say(medal=np.where(y == "won", "gold", r.choice(team, 600)))
+    assert "The column medal is “gold” wherever the answer is “won”, and nowhere else." in say(
+        medal=np.where(y == "won", "gold", r.choice(team, 600))
+    )
 
 
 def with_totals(name, last_only=False):
@@ -1509,7 +1518,10 @@ def with_totals(name, last_only=False):
 def test_rows_that_are_totals_of_others():
     report = check(with_totals("Total", last_only=True))
     said = " ".join(report.text().split())
-    assert "Row 400 is the total of other rows: land says “Total”." in said and "sold goes up to" not in said
+    assert (
+        "Row 400 is not an ordinary row but the total of other rows, because its column land says “Total”." in said
+        and "value in the column sold" not in said
+    )
     assert "df = df[df['land'] != 'Total']" in report.script()
     for name in ("Total", "World"):  # the second one has no name that gives it away
         assert "20 rows are totals of other rows" in " ".join(check(with_totals(name)).text().split())
@@ -1518,7 +1530,9 @@ def test_rows_that_are_totals_of_others():
     assert not check(oil)["stray_values"].details["totals"]
     mean = with_totals("Average")
     mean["sold"] = mean["sold"].where(mean["land"] != "Average", mean["sold"] / 20)
-    assert "20 rows are averages of other rows: land says “Average”." in " ".join(check(mean).text().split())
+    assert "20 rows are averages of other rows and not ordinary rows, because their column land says “Average”." in " ".join(
+        check(mean).text().split()
+    )
     assert "20 satır başka satırların toplamı" in " ".join(check(with_totals("World"), lang="tr").text().split())
 
 
@@ -1746,9 +1760,9 @@ def test_a_row_with_a_missing_cell(tmp_path, monkeypatch, by):
     d.to_csv("apps.csv", index=False)
     r = check(tmp_path / "apps.csv")
     said = " ".join(r.text().split())
-    assert ("Row 217 is shifted: from kind on" if by == 1 else "Row 217 is shifted: from rating on") in said
-    assert "its cells belong one column further " + ("right" if by == 1 else "left") in said
-    assert [x.test for x in r.findings] == ["mixed_columns"] and "Kaymış satır var" in check(tmp_path / "apps.csv", lang="tr").text()
+    assert ("Row 217 is shifted: from the column kind on" if by == 1 else "Row 217 is shifted: from the column rating on") in said
+    assert "every cell belongs one column further to the " + ("right" if by == 1 else "left") in said
+    assert [x.test for x in r.findings] == ["mixed_columns"] and "217. satır kaymış" in check(tmp_path / "apps.csv", lang="tr").text()
     space = {}
     exec(r.script(), space)
     cells = lambda x: ["" if pd.isna(v) else float(v) if re.fullmatch(r"[\d.]+", str(v)) else v for v in x.iloc[217]]
@@ -1881,7 +1895,7 @@ def test_columns_about_what_came_later():
     leak = r["answer_leak"]
     assert leak.level == 2 and set(leak.details["found"]) == {"r_charge", "r_date", "r_jail", "is_again"}
     said = " ".join(r.text().split())
-    assert "r_jail: only filled in where the answer is “1”. A test model scores 100 of 100 with them" in said
+    assert "have something filled in for r_jail. A test model scores 100 of 100 points with these columns" in said
     one = check(d.drop(columns=["r_charge", "r_date", "is_again"]), "again")["answer_leak"]
     assert one.details["found"] == ["r_jail"] and one.level == 2 and one.details["with"] - one.details["without"] > 30
     # blank more often for one answer is no secret
@@ -1898,7 +1912,7 @@ def test_an_answer_taken_apart():
     d["failure"] = d[["tool", "power", "strain"]].max(axis=1)
     r = check(d, "failure")["formula_leak"]
     assert r.level == 2 and set(r.details["found"]) == {"tool", "power", "strain"} and r.details["with"] - r.details["without"] > 50
-    assert "The answer is “1” as soon as one of these is set: power, strain, tool." in " ".join(check(d, "failure").text().split())
+    assert "The answer is “1” as soon as one of these columns is set: power, strain, tool." in " ".join(check(d, "failure").text().split())
     d["failure"] = d["failure"].where(rng.random(4000) < 0.5, (rng.random(4000) < 0.05).astype(int))  # they often come together, no more
     assert not check(d, "failure")["formula_leak"].level
 
@@ -1927,7 +1941,7 @@ def test_answers_in_two_spellings():
     d.loc[d.index[d["sick"] == "ckd"][:2], "sick"] = "ckd\t"
     r = check(d, "sick")
     assert r["signal"].value > 70 and not r["class_balance"].level
-    assert "sick: “ckd” with other spaces in it" in " ".join(r.text().split())
+    assert "In the column sick, “ckd” also appears with other spaces in it" in " ".join(r.text().split())
 
 
 def test_a_cell_may_hold_a_whole_book(tmp_path):
@@ -1949,8 +1963,8 @@ def test_long_texts_are_shown_where_they_differ():
     fox = "The quick brown fox jumps over the lazy dog near the {} Thames"
     both = [fox.format("River")] * 30 + [fox.format("river")] * 5 + ["  A shelf  with doors"] * 20 + ["  A shelf with doors"] * 5
     said = check(pd.DataFrame({"x": both + ["other", "more"] * 10, "y": range(80)})).text()
-    assert "“…dog near the river Thames” next to “…dog near the River Thames”" in " ".join(said.split())
-    assert "“A shelf with doors” with other spaces in it" in " ".join(said.split())
+    assert "both “…dog near the river Thames” and “…dog near the River Thames” are used" in " ".join(said.split())
+    assert "“A shelf with doors” also appears with other spaces in it" in " ".join(said.split())
 
 
 def test_codes_for_blanks_with_a_decimal_point():
@@ -2028,7 +2042,7 @@ def test_what_excel_makes_of_sizes_and_genes():
     report = check(d)
     found = {f[0]: f for f in report["date_trouble"].details["columns"]}
     assert found["staff"][1:4] == ["excel", "5-Jan", 40] and found["gene"][2] == "2-Sep"
-    assert "Excel makes such dates of 6-25 or SEPT2" in " ".join(report.text().split())
+    assert "Excel makes such dates out of entries like 6-25 or SEPT2" in " ".join(report.text().split())
     compile(report.script(), "script", "exec")
     assert not check(pd.DataFrame({"day": ["5-Jan", "25-Jun"] * 20}))["date_trouble"].level
 
@@ -2067,7 +2081,7 @@ def test_of_two_twins_the_one_that_people_can_read_stays():
 
 def test_the_example_shows_what_is_wrong():
     d = pd.DataFrame({"votes": ["1"] * 9 + [f"{x:,}" for x in range(990, 1030)]})
-    assert "votes is stored as text, such as “1,000”" in check(d).text()
+    assert "numbers in the column votes are stored as text, for example “1,000”" in " ".join(check(d).text().split())
 
 
 def test_a_zero_is_only_removed_where_it_is_impossible():
@@ -2075,9 +2089,13 @@ def test_a_zero_is_only_removed_where_it_is_impossible():
     d["weight"] = d["age"] + 40
     d.loc[rows(d), ["weight", "pay"]] = 0
     report = check(d, "left")
-    assert "A 0 is not possible there" not in report.text() and "Were these measured, or left out?" in report.text()
+    assert "A value of 0 is not possible here" not in " ".join(
+        report.text().split()
+    ) and "check whether these zeros were really measured" in " ".join(report.text().split())
     script = report.script()
-    assert "\ndf['weight'] = df['weight'].mask(df['weight'] == 0)" in script and "A 0 is not possible there" in script
+    assert "\ndf['weight'] = df['weight'].mask(df['weight'] == 0)" in script and "A value of 0 is not possible here" in " ".join(
+        script.replace("#", " ").split()
+    )
     assert "#       df['pay'] = df['pay'].mask(df['pay'] == 0)" in script
 
 
@@ -2086,7 +2104,9 @@ def test_99999_may_be_the_largest_number_that_fits():
     d["gain"] = (d["pay"] / 2).round()  # five digits
     d.loc[rows(d), ["gain", "visits"]] = 99999, 999
     report = check(d, "left")
-    assert "In gain, “99999” may also mean “as much or more”." in report.text() and "In visits" not in report.text()
+    assert "In the column gain, “99999” may also mean “as much or more”" in " ".join(
+        report.text().split()
+    ) and "In the column visits, “999” may" not in " ".join(report.text().split())
     script = report.script()
     assert "\ndf['visits'] = df['visits'].mask(df['visits'].isin([999]))" in script
     assert "#       df['gain'] = df['gain'].mask(df['gain'].isin([99999]))" in script
@@ -2111,7 +2131,9 @@ def test_nobody_is_told_to_shuffle_a_file_that_is_in_the_order_of_time(tmp_path)
     assert "sample(frac=1" not in report.script()
     report = check(d.drop(columns="day"), "warm")  # nobody can know that this is time
     assert "sorted_answers" in {r.test for r in report.findings}
-    assert "Rows next to each other have similar answers." in report.text() and "unless the order is that of time" in report.text()
+    assert "Rows next to each other have similar answers" in " ".join(
+        report.text().split()
+    ) and "unless the order is that of time" in " ".join(report.text().split())
 
 
 @pytest.mark.parametrize(
@@ -2617,3 +2639,18 @@ def test_the_report_on_the_page_has_no_scroll_bar_of_its_own():
     """The bar made the text narrower and higher, the frame grew, the bar went, and the report shook without end on some screens."""
     page = (Path(__file__).parents[1] / "docs" / "index.html").read_text(encoding="utf-8")
     assert 'd.documentElement.style.overflow = "hidden"' in page and "Math.ceil(d.documentElement.getBoundingClientRect().height)" in page
+
+
+def test_every_reason_belongs_to_what_was_found():
+    """A year of two digits has nothing to do with the order of day and month, and a rare answer nothing with a common one."""
+    d = pd.DataFrame({"answer": ["a"] * 60 + ["b"] * 60 + ["c"] * 4, "x": range(124)})
+    rare = why(check(d, "answer")["class_balance"], "en")
+    assert "never learns it" in rare and "share of correct answers" not in rare
+    most = why(check(d.assign(answer=["a"] * 116 + ["b"] * 8), "answer")["class_balance"], "en")
+    assert "share of correct answers" in most and "never learns it" in most
+
+
+def test_reasons_are_whole_sentences():
+    for lang in ("en", "tr"):
+        for text in WHY[lang].values():
+            assert text.endswith(".") and len(text.split()) >= (12 if lang == "tr" else 18), text

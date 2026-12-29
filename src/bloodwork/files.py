@@ -361,7 +361,7 @@ def _read_text(file):
     with file.open() as f:
         raw = f.read(LOOK)
     if not raw.strip():
-        raise ValueError(f"{file.path.name} is empty")
+        raise ValueError(f"{file.path.name} is empty, so there is no table in it to examine")
     tries = encodings(raw)
     if b"\0" in raw and not tries[0][0].startswith("utf-16"):
         raise ValueError(f"{file.path.name} is not a table in text form. {READABLE}")
@@ -442,7 +442,7 @@ def _read_json(file):
         except UnicodeDecodeError:
             continue
     if not text.strip():
-        raise ValueError(f"{name} is empty")
+        raise ValueError(f"{name} is empty, so there is no table in it to examine")
     if not lines:
         try:
             data = json.loads(text)
@@ -529,7 +529,7 @@ class _File:
                 everything = z.namelist()
             files = [x for x in everything if not re.search(r"(^|/)(__MACOSX/|\.[^/]*$|$)", x)]  # what a Mac adds, and folders
             if not files:
-                raise ValueError(f"{path.name} is empty")
+                raise ValueError(f"{path.name} is empty, so there is no table in it to examine")
             if len(files) > 1:
                 names = ", ".join(files[:5]) + (" …" if len(files) > 5 else "")
                 raise ValueError(f"{path.name} holds {len(files)} files: {names}. Unpack it and choose one of them")

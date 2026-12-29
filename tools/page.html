@@ -179,18 +179,18 @@ onmessage = e => {
 "use strict";
 const BASE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
 const TEXT = {
-  en: { h1: "A blood test for your dataset", lead: "Drop in a table and get a report like the one from the lab: what is out of range, why it matters, and the code that repairs it.",
+  en: { h1: "A blood test for your dataset", lead: "Put in a table and you get a report like the one from a lab. It tells you which values are out of range, why that matters, and which lines of code repair it.",
     idle: "Drop a file here", pick: "Choose a table", kinds: "csv, tsv, xlsx, json or parquet", choose: "Choose a file", demo: "Try it with a made-up hospital table",
-    stay: "Your file stays on this device. The page has no server behind it: it fetches Python once, about 20 MB, and then does everything here. To be sure, try the made-up table, switch off your network and choose your csv file.",
-    python: "Fetching Python…", pandas: "Fetching pandas…", reading: "Reading the table…", testing: "Running the tests…", done: "Done: {name}", answer: "Which column holds the answer?", none: "none, or not sure",
-    other: "Compare with a second file", othered: "Compared with {name}", save: "Save the report", repair: "Save the repair script", teach: "Teach it the columns", lesson: "A name does not always say what a column holds, or whether you will know it in time. Copy this question to any AI assistant and paste the answer below. It holds the names of the columns and what kind of values they have, but no row of your table.",
-    question: "The question", copy: "Copy the question", copied: "Copied", notes: "The answer, or your own notes", learn: "Test again with this", unread: "The answer could not be read. It should hold JSON, like the example in the question.", own: "For large files and for scripts, on your own computer:", wrong: "This did not work. {why}", big: "This table is too large for a browser. On your own computer there is room for it.", fetch: "Python could not be fetched. Is there a connection? A preview window may forbid it: open the page in a browser of its own.", lang: "Türkçe" },
-  tr: { h1: "Veri setin için kan tahlili", lead: "Bir tablo bırak, laboratuvardan gelir gibi bir rapor al: ne normalin dışında, neden önemli ve hangi kod düzeltir.",
-    idle: "Dosyayı buraya bırak", pick: "Bir tablo seç", kinds: "csv, tsv, xlsx, json ya da parquet", choose: "Dosya seç", demo: "Uydurma bir hastane tablosuyla dene",
-    stay: "Dosyan bu cihazda kalır. Sayfanın arkasında sunucu yok: Python'u bir kez indirir, yaklaşık 20 MB, sonra her şeyi burada yapar. Emin olmak için önce uydurma tabloyu dene, interneti kapat, sonra csv dosyanı seç.",
-    python: "Python indiriliyor…", pandas: "Pandas indiriliyor…", reading: "Tablo okunuyor…", testing: "Tahliller yapılıyor…", done: "Bitti: {name}", answer: "Cevap hangi sütunda?", none: "yok ya da emin değilim",
-    other: "İkinci dosyayla karşılaştır", othered: "{name} ile karşılaştırıldı", save: "Raporu kaydet", repair: "Düzeltme kodunu kaydet", teach: "Sütunların anlamını öğret", lesson: "Bir sütunun adı, içinde ne olduğunu ya da onu zamanında bilip bilmeyeceğini her zaman söylemez. Bu soruyu herhangi bir yapay zekâ asistanına kopyala, cevabını aşağıya yapıştır. Soruda sütunların adı ve ne tür değerler taşıdığı var, tablonun hiçbir satırı yok.",
-    question: "Soru", copy: "Soruyu kopyala", copied: "Kopyalandı", notes: "Gelen cevap ya da kendi notların", learn: "Bununla yeniden incele", unread: "Cevap okunamadı. İçinde, sorudaki örnek gibi bir JSON olmalı.", own: "Büyük dosyalar ve betikler için, kendi bilgisayarında:", wrong: "Olmadı. {why}", big: "Bu tablo tarayıcı için fazla büyük. Kendi bilgisayarında yer var.", fetch: "Python indirilemedi. İnternet var mı? Önizleme penceresi buna izin vermiyor olabilir: sayfayı tarayıcıda aç.", lang: "English" } };
+    stay: "Your file never leaves this device, because there is no server behind this page. It downloads Python once, which is about 20 MB, and then does all the work here. If you want to be sure, try the made-up table first, then switch off your network and choose your own csv file.",
+    python: "Downloading Python…", pandas: "Downloading pandas…", reading: "Reading the table…", testing: "Running the tests…", done: "Done: {name}", answer: "Which column holds the answer?", none: "there is none, or I am not sure",
+    other: "Compare with a second file", othered: "Compared with {name}", save: "Save the report", repair: "Save the repair script", teach: "Teach it the columns", lesson: "The name of a column does not always say what it holds, or whether you will know it early enough. You can copy the question below to any AI assistant and paste its answer into the second box. The question contains the names of your columns and the kind of values in them, but not a single row of your table.",
+    question: "The question", copy: "Copy the question", copied: "Copied", notes: "The answer, or your own notes", learn: "Test again with this", unread: "The answer could not be read. It should be JSON and look like the example in the question.", own: "If you have large files or want to use it in your own scripts, install it on your computer:", wrong: "This did not work. {why}", big: "This table is too large for a browser. You can still test it with the version for your own computer, see the end of this page.", fetch: "Python could not be downloaded. Please check your internet connection. If you see this page in a preview window, open it in a normal browser, because previews often forbid downloads.", lang: "Türkçe" },
+  tr: { h1: "Veri setin için kan tahlili", lead: "Bir tablo yükle, laboratuvardan gelen tahlil sonucuna benzer bir rapor al. Rapor sana hangi değerlerin normalin dışında olduğunu, bunun neden önemli olduğunu ve hangi kodun bunu düzelttiğini anlatır.",
+    idle: "Dosyayı buraya bırak", pick: "Bir tablo seç", kinds: "csv, tsv, xlsx, json ya da parquet", choose: "Dosya seç", demo: "Örnek bir hastane tablosuyla dene",
+    stay: "Dosyan bu cihazdan hiç çıkmaz, çünkü bu sayfanın arkasında bir sunucu yok. Sayfa, yaklaşık 20 MB büyüklüğündeki Python'u bir kez indirir, ondan sonra bütün işi burada yapar. Emin olmak istersen önce örnek tabloyu dene, sonra interneti kapatıp kendi csv dosyanı seç.",
+    python: "Python indiriliyor…", pandas: "Pandas indiriliyor…", reading: "Tablo okunuyor…", testing: "Tahliller yapılıyor…", done: "Bitti: {name}", answer: "Cevap hangi sütunda?", none: "cevap sütunu yok ya da emin değilim",
+    other: "İkinci dosyayla karşılaştır", othered: "{name} ile karşılaştırıldı", save: "Raporu kaydet", repair: "Düzeltme kodunu kaydet", teach: "Sütunların anlamını öğret", lesson: "Bir sütunun adı, içinde ne olduğunu ya da o bilgiyi yeterince erken bilip bilmeyeceğini her zaman söylemez. Aşağıdaki soruyu herhangi bir yapay zekâ asistanına gönderebilir, aldığın cevabı ikinci kutuya yapıştırabilirsin. Soruda sütunlarının adları ve içlerindeki değerlerin türü bulunur, ama tablonun hiçbir satırı yer almaz.",
+    question: "Soru", copy: "Soruyu kopyala", copied: "Kopyalandı", notes: "Gelen cevap ya da kendi notların", learn: "Bununla yeniden incele", unread: "Cevap okunamadı. Cevabın JSON biçiminde olması ve sorudaki örneğe benzemesi gerekiyor.", own: "Büyük dosyaların varsa ya da aracı kendi kodlarında kullanmak istiyorsan bilgisayarına kur:", wrong: "Bu işlem yapılamadı. {why}", big: "Bu tablo bir tarayıcı için fazla büyük. Sayfanın sonunda anlatılan sürümü bilgisayarına kurarsan tabloyu yine de inceleyebilirsin.", fetch: "Python indirilemedi. Lütfen internet bağlantını kontrol et. Bu sayfayı bir önizleme penceresinde görüyorsan normal bir tarayıcıda aç, çünkü önizlemeler indirmeye çoğu zaman izin vermez.", lang: "English" } };
 const $ = id => document.getElementById(id), app = $("app"), level = { idle: 0, python: 28, pandas: 52, reading: 70, testing: 84, done: 100 };
 let lang = (navigator.language || "en").toLowerCase().startsWith("tr") ? "tr" : "en", stage = "idle", worker, ready = false, waiting = {}, count = 0, now = null, second = "";
 
@@ -221,11 +221,30 @@ function ask(m) {
   }
   return new Promise(done => { const id = ++count; waiting[id] = r => { delete waiting[id]; done(r); }; worker.postMessage({ id, ...m }); });
 }
+const KIND = { "a web page": "bir web sayfası", "an XML file": "bir XML dosyası", "a PDF": "bir PDF dosyası", "a text document": "bir metin belgesi", "a database": "bir veri tabanı", "an HDF5 file": "bir HDF5 dosyası", "an Arrow file": "bir Arrow dosyası", "a NumPy array": "bir NumPy dizisi", "a pickle": "bir pickle dosyası", "only a note of git": "yalnızca bir git notu" };
+const TURKISH = [                       // what the package says in English, for readers of the Turkish page
+  [/^(.*) is empty, so .*$/s, "$1 dosyası boş, bu yüzden incelenecek bir tablo yok."],
+  [/^(.*) has no columns, so .*$/s, "$1 dosyasında hiç sütun yok, bu yüzden incelenecek bir şey yok."],
+  [/^(.*) has no rows, so .*$/s, "$1 dosyasında hiç satır yok, bu yüzden incelenecek bir şey yok."],
+  [/^(.*) is not a table in text form.*$/s, "$1 dosyasında okunabilecek bir tablo bulunamadı. Bu sayfa csv, tsv, xlsx, json ve parquet dosyalarını okur."],
+  [/^(.*) does not look like a table.*$/s, "$1 dosyası bir tabloya benzemiyor, çünkü satırlarının çoğunda ilk satırdakinden fazla hücre var."],
+  [/^(.*) is no valid JSON.*$/s, "$1 dosyası geçerli bir JSON dosyası değil."],
+  [/^(.*) (does not hold a table|holds its table under).*$/s, "$1 dosyasında doğrudan okunabilecek bir tablo yok."],
+  [/^(.*) cannot be opened as an Excel workbook.*$/s, "$1 dosyası Excel dosyası olarak açılamadı. Dosya parolayla korunuyor olabilir."],
+  [/^(.*) holds (\d+) files.*$/s, "$1 arşivinde $2 dosya var. Arşivi aç ve içindeki dosyalardan birini seç."],
+  [/^(.*) (is damaged|cannot be unpacked).*$/s, "$1 dosyası bozuk olduğu için açılamadı."],
+];
+function turkish(why) {
+  const m = why.match(/^(.*) is (.+?), not a table\./s);
+  if (m && KIND[m[2]]) return `${m[1]} bir tablo değil, ${KIND[m[2]]}.` + (m[2] === "a web page" ? " Dosyayı aldığın sayfada, dosyanın kendisini indiren bir düğme ara." : " Bu sayfa csv, tsv, xlsx, json ve parquet dosyalarını okur.");
+  for (const [from, to] of TURKISH) if (from.test(why)) return why.replace(from, to);
+  return why;
+}
 function reason(why) {                 // what went wrong, in words of ours where Python has none
   const big = /memory|allocation|fatal/i.test(why), far = stage === "python" || stage === "pandas";
   if (big || far && !ready) { worker?.terminate(); worker = null; ready = false; }        // the next try starts afresh
   if (big) { now = null; app.classList.remove("done"); }
-  return big ? TEXT[lang].big : far ? TEXT[lang].fetch : why.startsWith("the notes") ? TEXT[lang].unread : why;
+  return big ? TEXT[lang].big : far ? TEXT[lang].fetch : why.startsWith("the notes") ? TEXT[lang].unread : lang === "tr" ? turkish(why) : why;
 }
 function fail(why) {
   $("wrong").textContent = TEXT[lang].wrong.replace("{why}", why); at(now ? "done" : "idle"); $("wrong").scrollIntoView({ block: "center" });
