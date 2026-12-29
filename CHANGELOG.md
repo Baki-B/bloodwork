@@ -25,7 +25,7 @@ Reading files
 - `$4.99` among many `0`, and `1,250` where most numbers are below 1,000, are read as numbers. Up to now they counted as blanks, and the repair made blanks of them. `0,123` is no longer taken for 123.
 - One cell may hold a whole book. Long texts are read ten times as fast: 30 MB of news articles take three seconds.
 - In Python: whatever pandas can turn into a table, and lazy frames of polars.
-- In a notebook the report crashed for a table with numbers written as text and empty texts between them, as after `fillna("")`.
+- In a notebook the report crashed for a table with numbers written as text and empty texts between them, as after `fillna("")`. And `--ask` did when ten columns with alike names never change.
 
 Safety
 

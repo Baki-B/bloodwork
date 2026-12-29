@@ -2605,3 +2605,9 @@ def test_blanks_that_are_empty_texts():
         report = check(d, target)
         report.text(), report.html(), report.json(), report.question(), compile(report.script(), "script", "exec")
     assert report._repr_html_()
+
+
+def test_the_question_about_many_columns_that_never_change():
+    d = pd.DataFrame({f"f{i}": [i % 3] * 80 for i in range(24)} | {f"g{i}": [0, 1] * 40 for i in range(12)} | {"y": [0, 1, 1, 0] * 20})
+    asked = check(d, "y").question()
+    assert "f#" in asked and "g#" in asked

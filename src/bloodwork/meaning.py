@@ -361,7 +361,7 @@ def question(s, target=None, lang="en"):
             if c is not family[0][0]:
                 continue
             named = json.dumps(_alike(c.name), ensure_ascii=False) + " " + say["alike"].format(n=len(family))
-            if c.is_number and all(h for _, h in family):
+            if c.is_number and all(len(h) == 2 and isinstance(h[0], float) for _, h in family):
                 r = r | {"holds": [min(h[0] for _, h in family), max(h[1] for _, h in family)]}
         p = round(100 * (c.missing + c.counts[c.disguised].sum()) / max(c.n, 1))
         blank = say["blank"].format(p=p) if p else ""
