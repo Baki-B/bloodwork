@@ -403,7 +403,7 @@ def _typos(groups):
             if n < 5 * k or abs(len(v) - len(w)) > 1:
                 continue
             slip, size = _slip(parts[w], parts[v])
-            rare = k <= 2 or n >= 100 * k
+            rare = k <= 2 or n >= 100 * k or size >= 7 and k <= 5 and n >= 50 * k  # divored
             if (
                 slip == "swapped"
                 and (size >= 5 or size == 4 and n >= 30 * k)

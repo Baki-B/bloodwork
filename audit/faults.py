@@ -5,6 +5,8 @@ Column None means that the fault concerns the whole table. Columns that a fault 
 below 1 is a share of the rows, from 1 on it is a number of rows. The lists at the end say in which doses each fault is
 given and which tests are allowed to find it."""
 
+import re
+
 import numpy as np
 import pandas as pd
 
@@ -13,6 +15,12 @@ BLANK = {"", "NA", "NaN", "nan", "null", "NULL", "None", "N/A", "n/a"}
 
 def nums(col):
     return pd.to_numeric(col.where(~col.isin(BLANK)), errors="coerce")
+
+
+def measured(columns):
+    """Without the numbers that are names, and without years: nobody can say that the id 101,000 is a slipped decimal point, or that
+    the years of a table were cut off at 2012."""
+    return [c for c in columns if not re.search(r"(?i)(^|[^a-z])(id|pid|code|no|number|year)$|[a-z](Id|ID)$|^[A-Z]+ID$", str(c))]
 
 
 def number_columns(d, target=None, distinct=15, positive=False):
@@ -108,7 +116,7 @@ def copied_rows(d, r, dose, **k):
 
 def one_typo_x100(d, r, dose, **k):
     """The decimal point slipped: 45 became 4500."""
-    cs = [c for c in number_columns(d, positive=True) if (lambda x: x.max() < 5 * x.median())(nums(d[c]))]
+    cs = [c for c in measured(number_columns(d, positive=True)) if (lambda x: x.max() < 5 * x.median())(nums(d[c]))]
     if not cs:
         return
     c = r.choice(cs)
@@ -164,7 +172,7 @@ def twin_almost(d, r, dose, **k):
 
 
 def word_in_numbers(d, r, dose, **k):
-    cs = number_columns(d)
+    cs = measured(number_columns(d))
     if not cs:
         return
     c = r.choice(cs)
@@ -245,7 +253,7 @@ def two_date_styles(d, r, dose, **k):
 
 def capped(d, r, dose, **k):
     """Everything above a limit was written down as the limit, like house prices of 500,001."""
-    cs = [c for c in number_columns(d, distinct=60) if nums(d[c]).value_counts().iloc[0] < 0.02 * len(d) and len(d) >= 300]
+    cs = [c for c in measured(number_columns(d, distinct=60)) if nums(d[c]).value_counts().iloc[0] < 0.02 * len(d) and len(d) >= 300]
     if not cs:
         return
     c = r.choice(cs)

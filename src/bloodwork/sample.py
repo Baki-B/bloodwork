@@ -252,7 +252,8 @@ class Column:
         plain = np.isfinite(self.values)
         self.is_number = bool(real > 0 and self.counts[plain].sum() >= 0.8 * real)
         odd = np.flatnonzero(~plain & ~self.disguised & ~np.isinf(self.values))
-        if self.is_number and len(odd) and (is_naming(self.name) or re.search(r"version|release|sku", self.name, re.I)):
+        naming = is_naming(self.name) or re.search(r"version|release|sku", self.name, re.I) and not is_time(self.name)
+        if self.is_number and len(odd) and naming:
             # A12 among the numbers of a column "code" is a code like the others, and no number at all
             self.is_number = sum(bool(CODED.fullmatch(self.texts[i])) for i in odd) < 0.5 * len(odd)
         elif (

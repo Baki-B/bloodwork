@@ -1817,6 +1817,11 @@ def test_a_line_that_only_counts_the_columns(tmp_path):
     assert [c.name for c in s.columns] == ["Unnamed: 0", "gold", "silver", "total"] and s.n == 40 and s.told["skiprows"] == 1
 
 
+def test_a_letter_that_is_missing_four_times():
+    d = pd.DataFrame({"state": ["married"] * 881 + ["single"] * 656 + ["divorced"] * 282 + ["divored"] * 4, "age": range(1823)})
+    assert check(d)["spelling_variants"].details["columns"][0][1][0][:2] == ["divored", "divorced"]
+
+
 def test_two_towns_that_sound_alike():
     rng = np.random.default_rng(1)
     towns = {f"Town {chr(65 + i // 26)}{chr(65 + i % 26)}": f"Land {i % 9}" for i in range(60)}

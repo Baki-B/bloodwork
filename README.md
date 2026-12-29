@@ -15,20 +15,22 @@ bloodwork https://raw.githubusercontent.com/mwaskom/seaborn-data/master/titanic.
 bloodwork your.csv --target the_column_to_predict --html
 ```
 
-<p align="center"><img src="https://raw.githubusercontent.com/Baki-B/bloodwork/main/docs/report.png" width="560" alt="Report for the hotel bookings data: 4 critical, 3 out of range, 22 normal"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/Baki-B/bloodwork/main/docs/report.png" width="560" alt="Report for the hotel bookings data: 3 critical, 4 out of range, 22 normal"></p>
 
 ## What it says about well-known data
 
 | Dataset | What the report says |
 |---|---|
 | Titanic, the copy that comes with seaborn | `alive` is the answer once more: 100 of 100 with it, 58 without. Two pairs of columns say the same thing |
-| Hotel bookings | `reservation_status` gives away the whole answer: a test model scores 100 of 100 with it and 69 without. The file is sorted by the answer: cut off the last 20% without shuffling, and 69 becomes 0. 31,994 rows are copies. One room cost 5,400 a night, the next one 510 |
+| Google Play Store apps | Row 10,472 is shifted: its category is missing, and all that follows stands one column too far left. That is how an app gets 19 stars and the price “Everyone”. 483 rows are copies |
+| Hotel bookings | `reservation_status` gives away the whole answer: a test model scores 100 of 100 with it and 71 without. The file is sorted by the answer: cut off the last 20% without shuffling, and 71 becomes 0. 31,994 rows are copies. One room cost 5,400 a night, the next one 510 |
+| COMPAS, the data behind *Machine Bias* | Eleven columns about the next charge are filled in almost only when there was one, and that is the answer |
+| Fake news, a collection of 6,335 articles | `id` alone gives away the answer: all articles up to number 5,276 are real, and all others fake |
 | Baseball salaries, from the textbook *An Introduction to Statistical Learning* | Seven salaries do not fit the player. The first four are errors that [two statisticians corrected in 1995](https://rdrr.io/github/bgreenwell/treemisc/man/hitters.html): 90 for a man who earned 740. The test model had said 750 |
 | Bank marketing | `duration`, the length of the sales call, sounds like something nobody knows before the call is over. 74 with it, 44 without |
 | Credit card applications | `expenditure` only exists for people who already got the card. 98 with it and its twin `share`, 47 without |
-| Bike rentals | The answer can be calculated: `cnt = registered + casual`. Asked about later days, the model drops from 82 to 65 |
+| Bike rentals | The answer can be calculated: `cnt = registered + casual`. Asked about later days, the model drops from 83 to 62 |
 | Bee colonies | `United States` stands among the states and is their sum, so whoever adds up the column counts every colony twice |
-| Transit costs | `tunnel = length × tunnel_per` holds in 450 of 452 rows. Two do not keep it. `real_cost` has “AVG”, “MEDIAN” and “STD” between the numbers: somebody's summary rows are still in the data |
 | Senate polls, Ames houses, democracy data | A poll ended 30 days before it began. A garage was built in 2207. “United Kingdon” stands 22 times next to “United Kingdom” |
 | Adult income, California housing, Pima diabetes | `?` for the employer, 965 house prices of exactly 500,001, 35 blood pressures of 0 |
 
@@ -37,7 +39,7 @@ bloodwork your.csv --target the_column_to_predict --html
 “Possible leakage” does not help anybody decide. bloodwork has a small model of its own and lets it take exams: with the
 suspicious column and without it, on patients it has met and on new ones, on shuffled days and on later ones. 0 points is
 guessing, 100 is always right (for experts: balanced accuracy with the luck taken out, and R² on the ranks for numbers).
-“100 with it, 69 without” is something you can act on.
+“100 with it, 71 without” is something you can act on.
 
 ## It learns what the columns mean
 
@@ -61,17 +63,17 @@ An age of 640 is only a number until somebody knows that it is an age. bloodwork
 ## It finds answers that are wrong
 
 The test model answers every row without having seen it. Where the file says something else, the row is unusual or the answer is
-wrong. How many of these are too many was learnt from 839 families of public tables whose answers were swapped on purpose.
+wrong. How many of these are too many was learnt from 827 families of public tables whose answers were swapped on purpose.
 
-With 5% of the answers swapped it flags 60 of 100 benchmark tables it has never seen, and 98 of 100 tables whose other columns explain
-the answer well. Untouched, 11 of 100 are flagged. Of the rows it points at, 83% are really wrong. It works for numbers too: the number
+With 5% of the answers swapped it flags 45 of 100 benchmark tables it has never seen, and 97 of 100 tables whose other columns explain
+the answer well. Untouched, 8 of 100 are flagged. Of the rows it points at, 84% are really wrong. It works for numbers too: the number
 of another row, or a slipped decimal point, is noticed in two of three tables. And where the test model knows too little to see
 wrong answers, the report says so.
 
 ## “Normal” is counted, not made up
 
 A real lab does not guess what a normal value is. It measures many people and looks at where most of them are. bloodwork
-measured **3,088 public datasets**, and says where yours stands among them. A few limits do not follow the crowd, because
+measured **3,087 public datasets**, and says where yours stands among them. A few limits do not follow the crowd, because
 common is not the same as harmless. They carry a `*`, and [docs/reference.md](https://github.com/Baki-B/bloodwork/blob/main/docs/reference.md) gives the reason for each.
 
 ## Does it keep its promises?
