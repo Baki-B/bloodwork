@@ -2570,3 +2570,8 @@ def test_a_report_has_no_room_for_all_of_forty_columns():
     (lines,) = [lines for r, _, _, lines in report._steps() if r.test == "constant_columns"]
     assert "'c11'" in lines and "'c12'" not in lines and "and 28 more" in lines
     assert all(f"'c{i}'" in report.script() for i in range(40))
+
+
+def test_two_dashes_in_one_column(tmp_path):
+    d = pd.DataFrame({"place": ["18–36", "13–16", "17–20", "1", "2", "3"] * 8 + ["14-16"] * 6 + ["14–16"] * 3, "k": range(57)})
+    assert set(run_step(d, "spelling_variants", tmp_path)["place"]) == {"18–36", "13–16", "17–20", "1", "2", "3", "14–16"}

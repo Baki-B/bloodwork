@@ -315,13 +315,8 @@ def spelling_variants(s):
             first = max(keys, key=lambda key: sum(n for n, _ in groups[key]))
             groups[first] += [x for key in keys if key != first for x in groups.pop(key)]
         styles, best, change = np.bincount([_style(t) for t in c.texts], c.counts, 3), {}, {}
-        for (
-            key,
-            g,
-        ) in groups.items():  # the most common one, without spaces that nobody sees. Of two equals the one that looks like the others
-            often = lambda k, t: total[t] if len(t) > 3 else k  # an m may be a man here and a metre there
-            first = max((often(k, t), not HUMP.search(t), styles[_style(t)], t) for k, t in g)[-1]
-            best[key] = _tidy(first) if len(g) > 1 else first
+        for key, g in groups.items():
+            best[key] = _winner(c, g, total, styles) if len(g) > 1 else g[0][1]
             change |= {t: best[key] for _, t in g if t != best[key]}
         typos = _typos({key: (sum(k for k, _ in g), best[key]) for key, g in groups.items()})
         slips = {t: typos[key] for key, g in groups.items() if key in typos for _, t in g}
@@ -352,6 +347,15 @@ def _style(t):
     return 0 if t[:1].islower() else 2 if t.isupper() and len(t) > 3 else 1
 
 
+def _winner(c, g, total, styles):
+    """The spelling that the others get: the most common one, in this column and in all that share its words, without spaces that nobody
+    sees. Of two equals the one that looks like the rest of the column. g holds pairs of (how many, text)."""
+    often = {t: total[t] if len(t) > 3 else k for k, t in g}  # an m may be a man here and a metre there
+    if len({RANGE.sub("-", t) for t in often}) == 1:  # 14-16 and 14–16: the dash that this column uses most
+        often = {t: sum(int(k) for x, k in zip(c.texts, c.counts) if set(x) & set(t) & set("-–")) for t in often}
+    return _tidy(max(often, key=lambda t: (often[t], not HUMP.search(t), styles[_style(t)], t)))
+
+
 def _tidy(t):
     return re.sub(" {2,}", " ", t.strip())
 
@@ -360,7 +364,7 @@ def _two_things(s, c, change):
     """George Town and Georgetown are two cities when the countries differ, and a TC and a tC two cars. So another column is asked, one
     that follows from this one for nearly all of its values. Capitals and spaces in longer names need no such question."""
     place, two = {_tidy(t): i for i, t in enumerate(c.texts)} | {t: i for i, t in enumerate(c.texts)}, set()
-    alike = lambda t: " ".join(t.split()).casefold()
+    alike = lambda t: " ".join(RANGE.sub("-", t).split()).casefold()
     change = {t: best for t, best in change.items() if alike(t) != alike(best) or len(best) <= 3}
     for o in s.columns if change else ():
         if o is c or o.texts is None or o.is_number or not 5 <= o.distinct <= 0.5 * c.distinct:

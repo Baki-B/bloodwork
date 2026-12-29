@@ -87,7 +87,7 @@ Faults of a known size were put into real tables, 11,417 times in all, and the r
 | Two files | 79% |
 | Known flaws of 33 famous datasets | 64 of 66 |
 
-Its repair code ran on all 1,306 public tables that needed any, and more than 99% of the findings it repairs were gone afterwards.
+Its repair code ran on all 1,257 public tables that needed any, and more than 99% of the findings it repairs were gone afterwards.
 
 On the same 2,134 files, averaged over 27 kinds of faults, bloodwork raised a fitting alarm in 85% of the cases, deepchecks
 in 40%, and fg-data-profiling, the former ydata-profiling, in 31% of those it is made for. That was a home game: the faults were chosen here.

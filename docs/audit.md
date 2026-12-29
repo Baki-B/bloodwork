@@ -174,8 +174,9 @@ Nobody damaged these tables. Every claim that rests on a meaning was read by han
   these are simply good columns. bloodwork names a column when it stands out from all the others, so a leak that is only as
   strong as the honest columns stays unnamed, unless its name sounds late or the notes say so.
 - **Meaning behind a bare name.** A column called `x7` or `value` is only a number. The notes are made for that.
-- **Rare words that look like typing errors.** In 2,301 public tables it claims 57 misspellings. 55 are right, among them
-  “Unied States”, “Phlippines” and “Januray”. Two are plants: Fagaceae and Pinaceae next to Fabaceae and Linaceae.
+- **Rare words that look like typing errors.** In 2,301 public tables it claims 43 misspellings, among them “Unied States”, “Phlippines”
+  and “Januray”, and all of them are right. In a table beyond these it is wrong twice: Fagaceae and Pinaceae are families of plants,
+  and no slips for Fabaceae and Linaceae.
 
 ## Known flaws of famous datasets
 
@@ -195,10 +196,11 @@ The rules were tuned while looking at this list, so it is a check and not a proo
 
 ## The repair code
 
-1,306 of 2,301 public tables got at least one flag. The repair script was run on every one of them: none crashed. Of 1,927
-findings that the code is meant to repair, 1,923 were gone when the repaired table was tested again. What remained: a weight in
-kilograms here and pounds there, text whose letters are lost for good, one table where an answer is a word for “unknown”, and one with
-rows that are equal except for a space. Values cut off at a limit are only marked, because what lay beyond the limit cannot be brought back.
+1,257 of 2,301 public tables got a finding. The repair script was run on every one of them: none crashed. Of 1,612 findings that the
+code is meant to repair, 1,606 were gone when the repaired table was tested again. What remained: a weight in kilograms here and pounds
+there, text whose letters are lost for good, two spellings that another column had told apart before, and a table that is mostly blank
+in its rows as well as in its columns. Where a value may be right after all, such as a far-off number or a row that breaks a rule, the code
+only shows the rows. Values cut off at a limit are only marked, because what lay beyond the limit cannot be brought back.
 
 ## The test model
 
