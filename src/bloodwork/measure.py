@@ -49,11 +49,12 @@ def _honest(leak, t):
     if not leak or leak[1]["level"] != 1:
         return
     d = leak[1]
-    strong = d["how"] == "strong" or d["usual"] is not None  # a symptom of one illness, and not something filled in afterwards
-    if strong and d["with"] - d["without"] < 3:
+    if d["filled"] or d["late"] and d["late"]["usual"] is None:  # filled in afterwards, and no symptom of one illness
+        return
+    if d["with"] - d["without"] < 3:
         t.leaks = [c for c in t.leaks if c not in leak[1]["found"]]
         t.perhaps = []
-        leak[1].update(level=0, found=[])
+        leak[1].update(level=0, found=[], strong=[], late=None)
 
 
 def _besides(twins, target):

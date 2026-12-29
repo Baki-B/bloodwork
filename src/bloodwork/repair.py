@@ -17,6 +17,7 @@ from .words import visible
 
 # The order in which the steps make sense: first what is a value at all, then how it is written, then rows, then columns
 ORDER = [
+    "shifted",  # a part of mixed_columns, but nothing else makes sense before it
     "empty_cells",
     "disguised_blanks",
     "broken_letters",
@@ -74,6 +75,27 @@ def reading(sample, codes=(), name=None):
     file = f"ZipFile({file}).open({sample.inside!r})" if sample.inside else file  # pandas opens a zip file when nothing else is in it
     call = f"df = pd.{sample.reader}({file}" + "".join(f", {k}={v!r}" for k, v in told.items()) + ")"
     return "\n".join(x for x in (call, names) if x)
+
+
+def _straight(s):
+    """Puts the cells of shifted rows under their own names. These rows had words among the numbers, so all columns are text meanwhile."""
+    names = [c.name for c in s.columns]
+    starts = [(row, first + min(by, 0), by) for row, first, by in s.shifted]
+    at = [row for row, _, _ in starts]
+    called = at if s.index is None else [x.item() if isinstance(x, np.generic) else x for x in s.index[at]]
+    named = s.index is None or s.index.is_unique and all(isinstance(x, (int, str)) for x in called)
+    rows = [(label if named else row, names[k] if named else k, by) for label, (row, k, by) in zip(called, starts)]
+    numbers = [c.name for c in s.columns[min(k for _, k, _ in starts) :] if c.typed or _as_numbers(c)]
+    way = "loc" if named else "iloc"
+    return "\n".join(
+        [
+            "df = df.astype(object)",
+            f"for row, first, by in {rows!r}:",
+            f"    df.{way}[row, first:] = df.{way}[row, first:].shift(by).to_numpy()",
+            *([_each(numbers, "COLUMN = pd.to_numeric(COLUMN)")] if numbers else []),
+            "df = df.infer_objects()",
+        ]
+    )
 
 
 def _codes(r):
@@ -179,24 +201,24 @@ def code(r, sample, target=None, gone=None, converted=False):
             twins += [x for x in left if x not in keep]
         return drop(twins)
     if t == "mixed_columns":
-        out, plain, styles = [], [], {}
-        for f in d["columns"]:
-            if f[1] == "header":
-                out.append(f"df = df[df[{f[0]!r}].astype(str).str.strip() != {f[0].strip()!r}]")
-            elif f[1] in ("strangers", "number") and not column[f[0]].written:
-                plain.append(f[0])
-            elif f[1] == "written":
-                c = column[f[0]]
+        out = [_straight(sample)] if any(f[1] == "shifted" for f in d["columns"]) else []
+        out += [look(f[2]) for f in d["columns"] if f[1] == "short"]
+        out += [f"df = df[df[{f[0]!r}].astype(str).str.strip() != {f[0].strip()!r}]" for f in d["columns"] if f[1] == "header"]
+        plain, styles = [], {}
+        for c in dict.fromkeys(column[f[0]] for f in d["columns"] if f[1] not in ("shifted", "short", "header", "units")):
+            if c.written:
                 brackets = any(str(x).lstrip().startswith("(") for x in c.texts[:2000])
-                styles.setdefault((tuple(f[3]), brackets, bool(c.strangers), tuple(c.foreign)), []).append(f[0])
+                styles.setdefault((c.written, brackets, bool(c.strangers), c.strings), []).append(c.name)
+            else:
+                plain.append(c.name)
         if plain:
             out.append(_each(plain, "COLUMN = pd.to_numeric(COLUMN, errors='coerce')"))
-        for ((before, after, decimal), brackets, odd, foreign), names in styles.items():
-            # "1 hr 34 min" among minutes holds two numbers and would become 134
-            x = "COLUMN.where(COLUMN.str.fullmatch(r'\\D*\\d[\\d.,\\s]*\\D*'))" if odd else "COLUMN"
-            if foreign:  # and 12 lbs among kilograms would become 12
-                other = r"(?i)(?:^|\d)\s*(?:" + "|".join(re.escape(u) for u in foreign) + r")s?\.?(?:\s|\d|$)"
-                x += f".mask(COLUMN.str.contains({other!r}, na=False))"
+        for ((before, after, decimal), brackets, odd, strings), names in styles.items():
+            x = "COLUMN" if strings else "COLUMN.astype(str)"
+            if odd:  # "1 hr 34 min" among minutes holds two numbers and would become 134, and 12 lbs among kilograms would become 12
+                signs = [f"(?:{re.escape(u)})?{s}" if u else "" for u, s in ((before, ""), (after, r"s?\.?"))]
+                alike = r"(?i)[\s(-]*" + signs[0] + r"[\s-]*\d[\d.,'\s]*" + signs[1] + r"[\s)]*"
+                x += f".where({x}.str.fullmatch({alike!r}))"
             x += ".str.replace(r'^\\s*\\((.*)\\)', r'-\\1', regex=True)" if brackets else ""
             for unit in (before, after):
                 x += f".str.replace({unit!r}, '', case=False, regex=False)" if "." in unit or "," in unit else ""
@@ -319,6 +341,14 @@ def _apart(findings, sample):
                 if marks:
                     columns.append([name, marks[0], many, marks, much, limit if open_ else []])
             part["disguised_blanks"] = replace(part["disguised_blanks"], details={"columns": columns})
+    if sample.shifted:
+        r = now.pop("mixed_columns")
+        for t, columns in (
+            ("shifted", [f for f in r.details["columns"] if f[1] == "shifted"]),
+            ("mixed_columns", [f for f in r.details["columns"] if f[1] != "shifted"]),
+        ):
+            if columns:
+                now[t] = replace(r, details={"columns": columns})
     return now, later
 
 

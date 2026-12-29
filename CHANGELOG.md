@@ -16,6 +16,8 @@ Reading files
 - The address of a file on the web: `bloodwork https://…/titanic.csv`.
 - JSON lines are no longer cut at rare line marks inside of a text, and a damaged line is named.
 - A file of words without a line of names is noticed, such as `'40-49','premeno','15-19'`.
+- `$4.99` among many `0`, and `1,250` where most numbers are below 1,000, are read as numbers. Up to now they counted as blanks, and the repair made blanks of them. `0,123` is no longer taken for 123.
+- One cell may hold a whole book. Long texts are read ten times as fast: 30 MB of news articles take three seconds.
 - In Python: whatever pandas can turn into a table, and lazy frames of polars.
 
 Safety
@@ -42,6 +44,11 @@ Fewer false alarms
 - A table of countries that starts in the year 1700 is not cut off there.
 - Month `01` is no code that loses its zero, and neither is a single `01` that somebody typed among many `1`.
 - No question about zeros where the next values follow closely, such as years of school.
+- George Town and Georgetown are two cities, and a TC and a tC two cars, when another column says so.
+- Where most apps are free, a price is only compared with the other prices.
+- Day 99 of a month is a blank, and no sign for “as much or more”. A year is no twin of the national product.
+- When the answers of a table depend on sentences, a low score of the test model is no verdict: it cannot read.
+- `ckd` and `ckd` with a tab behind it are one answer. A model used to be examined on both.
 - A file that is sorted by its answer is out of range, but no longer critical: one shuffle cures it. And nobody is told to shuffle a file that is in the order of time.
 - A strong column is no answer leak when the test model hardly misses it. The smell of a mushroom tells a lot, and the other columns know the rest.
 - Equal rows with different numbers as answers are no longer critical: two houses of the same size have different prices.
@@ -52,6 +59,9 @@ Fewer false alarms
 
 New
 
+- **Shifted rows.** Row 10,472 of the well-known Google Play data has no category, so all that follows stands one column too far left: a rating of 19, a price of “Everyone”. bloodwork names the row and the column, puts it right for all other tests, and writes the code for it. Rows with fewer cells than the others are reported even when nobody can say where the cell is missing. Pandas says nothing about them.
+- **Columns that are filled in for one answer only**, however many there are and however few rows they cover: the number of the body next to the lifeboat on the Titanic, and 13 columns about the next crime in the COMPAS data.
+- An id that gives away the answer. In a well-known collection of fake news all ids up to 5,276 are real.
 - Two units in one column of numbers are noticed although nothing says so: “189 of 1,600 values in glucose look like the others divided by 18” are mmol/l among mg/dl. When all of them come from one clinic, the report names it.
 - The test model knows the hour, the weekday and the month of a date, so energy, traffic and sales get the points they deserve. It says so when there are sentences that it cannot read.
 - Grades from 0 to 20 are predicted as a number and not as 21 classes.

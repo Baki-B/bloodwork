@@ -1715,6 +1715,143 @@ def test_headings_that_come_again_among_words():
     )
 
 
+def shop(n=400):
+    rng = np.random.default_rng(3)
+    return pd.DataFrame(
+        {
+            "app": [f"App number {i} of the shop" for i in range(n)],
+            "kind": rng.choice(["GAME", "TOOLS", "NEWS"], n),
+            "rating": rng.integers(10, 50, n) / 10,
+            "reviews": rng.integers(0, 90000, n),
+            "paid": rng.choice(["Free", "Paid"], n),
+            "price": rng.integers(0, 90, n) / 10,
+            "seen": pd.date_range("2024-01-01", periods=n).strftime("%Y-%m-%d"),
+            "age": rng.choice(["Everyone", "Teen"], n),
+        }
+    )
+
+
+@pytest.mark.parametrize("by", [1, -1])
+def test_a_row_with_a_missing_cell(tmp_path, monkeypatch, by):
+    d = shop().astype(object)
+    whole = d.copy()
+    if by == 1:  # the kind of row 217 is missing, and the last cell stays blank
+        whole.loc[217, "kind"] = np.nan
+        d.iloc[217, 1:] = [*d.iloc[217, 2:], np.nan]
+    else:  # a cell too many, and nothing in the last one
+        whole.loc[217, "age"] = np.nan
+        d.iloc[217, 1:] = [np.nan, *d.iloc[217, 1:-1]]
+    monkeypatch.chdir(tmp_path)
+    d.to_csv("apps.csv", index=False)
+    r = check(tmp_path / "apps.csv")
+    said = " ".join(r.text().split())
+    assert ("Row 217 is shifted: from kind on" if by == 1 else "Row 217 is shifted: from rating on") in said
+    assert "its cells belong one column further " + ("right" if by == 1 else "left") in said
+    assert [x.test for x in r.findings] == ["mixed_columns"] and "Kaymış satır var" in check(tmp_path / "apps.csv", lang="tr").text()
+    space = {}
+    exec(r.script(), space)
+    cells = lambda x: ["" if pd.isna(v) else float(v) if re.fullmatch(r"[\d.]+", str(v)) else v for v in x.iloc[217]]
+    assert cells(space["df"]) == cells(whole)
+    assert space["df"]["rating"].dtype == float and space["df"].drop(index=217).equals(
+        pd.read_csv("apps.csv").drop(index=217).astype(space["df"].dtypes)
+    )
+    for index in (range(1000, 1400), [f"r{i}" for i in range(400)], [7] * 400):  # a table that comes from somewhere else
+        named = d.set_axis(list(index))
+        report = check(named)
+        assert report["mixed_columns"].details["columns"][0][1:] == ["shifted", [217], 1, by]
+        now = {"df": named.copy(), "pd": pd}
+        exec(code(report["mixed_columns"], report.sample), now)
+        assert cells(now["df"]) == cells(whole)
+    assert not check(shop())["mixed_columns"].level
+
+
+def test_two_towns_that_sound_alike():
+    rng = np.random.default_rng(1)
+    towns = {f"Town {chr(65 + i // 26)}{chr(65 + i % 26)}": f"Land {i % 9}" for i in range(60)}
+    towns |= {"George Town": "Cayman Islands", "Georgetown": "Guyana", "Porto Alegre": "Brazil", "PortoAlegre": "Brazil"}
+    d = pd.DataFrame({"town": rng.choice(list(towns), 1500)})
+    d["land"], d["goals"] = d["town"].map(towns), rng.integers(0, 9, 1500)
+    found = check(d)["spelling_variants"].details["columns"]
+    assert [sorted(x[:2] for x in f[1]) for f in found] == [[["Porto Alegre", "PortoAlegre"]]] or found[0][1][0][1] in (
+        "Porto Alegre",
+        "PortoAlegre",
+    )
+    assert not any("George" in x[0] for f in found for x in f[1])
+    assert any("George" in x[0] for f in check(d.drop(columns="land"))["spelling_variants"].details["columns"] for x in f[1])
+
+
+def test_columns_about_what_came_later():
+    rng = np.random.default_rng(2)
+    n, again = 900, rng.random(900) < 0.45
+    late = pd.Series(np.where(again, "charge", None), dtype=object)
+    d = pd.DataFrame({"again": again.astype(int), "age": rng.integers(18, 70, n), "before": rng.integers(0, 9, n)})
+    d["r_charge"] = late.mask(again & (rng.random(n) < 0.02))
+    d["r_date"] = np.where(again, "2014-0" + pd.Series(rng.integers(1, 10, n)).astype(str) + "-11", None)
+    d["r_jail"] = np.where(again & (rng.random(n) < 0.5), rng.integers(1, 300, n), np.nan)
+    d["is_again"] = np.where(again, "yes", "no")
+    r = check(d, "again")
+    leak = r["answer_leak"]
+    assert leak.level == 2 and set(leak.details["found"]) == {"r_charge", "r_date", "r_jail", "is_again"}
+    said = " ".join(r.text().split())
+    assert "r_jail: only filled in where the answer is “1”. A test model scores 100 of 100 with them" in said
+    one = check(d.drop(columns=["r_charge", "r_date", "is_again"]), "again")["answer_leak"]
+    assert one.details["found"] == ["r_jail"] and one.level == 2 and one.details["with"] - one.details["without"] > 30
+    # blank more often for one answer is no secret
+    d = pd.DataFrame({"again": again.astype(int), "age": rng.integers(18, 70, n), "income": rng.integers(1, 9000, n) * 1.0})
+    d.loc[rng.random(n) < np.where(again, 0.2, 0.7), "income"] = np.nan
+    assert not check(d, "again")["answer_leak"].level
+
+
+def test_an_id_that_gives_away_the_answer():
+    rng = np.random.default_rng(4)
+    d = pd.DataFrame({"id": rng.permutation(10000)[:3000], "x": rng.random(3000)})
+    d["label"] = np.where(d["id"] < 5000, "REAL", "FAKE")
+    r = check(d, "label")["answer_leak"]
+    assert r.details["found"] == ["id"] and r.level == 2 and r.details["with"] > 95 > 20 > r.details["without"]
+
+
+def test_the_model_cannot_read_and_says_nothing_about_the_columns():
+    rng = np.random.default_rng(5)
+    words = np.array("the bank opened late and rain fell on every old street while people waited for news about a missing train".split())
+    d = pd.DataFrame({"text": [" ".join(rng.choice(words, 12)) for _ in range(2000)], "label": rng.choice(["ham", "spam"], 2000)})
+    r = check(d, "label")
+    assert not r["signal"].level and "it cannot read sentences" in r.text() and "Cümle" not in r.text()
+    assert check(d.assign(text=rng.random(2000)), "label")["signal"].level
+
+
+def test_answers_in_two_spellings():
+    rng = np.random.default_rng(6)
+    d = pd.DataFrame(rng.random((300, 3)), columns=list("xyz"))
+    d["sick"] = np.where(d.sum(axis=1) > 1.5, "ckd", "notckd")
+    d.loc[d.index[d["sick"] == "ckd"][:2], "sick"] = "ckd\t"
+    r = check(d, "sick")
+    assert r["signal"].value > 70 and not r["class_balance"].level
+    assert "sick: “ckd” with other spaces in it" in " ".join(r.text().split())
+
+
+def test_a_cell_may_hold_a_whole_book(tmp_path):
+    book = "It was a dark, stormy night. " * 6000
+    rows = [f'{i},"{book if i in (1, 30) else "a short one"}",{i % 3}' for i in range(60)]
+    (tmp_path / "books.csv").write_text("\n".join(["id,text,stars", *rows, "61,a,b,2"]), encoding="utf-8")
+    report = check(tmp_path / "books.csv")
+    assert report.sample.n == 60 and report.sample.broken == 1 and len(report.text()) < 9000
+
+
+def test_two_lines_of_headings_are_no_shifted_row(tmp_path):
+    d = pd.DataFrame({f"question {i}": ["Response", *np.random.default_rng(i).choice(["Yes", "No"], 200)] for i in range(9)})
+    d.insert(0, "id", [np.nan, *range(200)])
+    d.to_csv(tmp_path / "survey.csv", index=False)
+    assert not check(tmp_path / "survey.csv").sample.shifted
+
+
+def test_long_texts_are_shown_where_they_differ():
+    fox = "The quick brown fox jumps over the lazy dog near the {} Thames"
+    both = [fox.format("River")] * 30 + [fox.format("river")] * 5 + ["  A shelf  with doors"] * 20 + ["  A shelf with doors"] * 5
+    said = check(pd.DataFrame({"x": both + ["other", "more"] * 10, "y": range(80)})).text()
+    assert "“…dog near the river Thames” next to “…dog near the River Thames”" in " ".join(said.split())
+    assert "“A shelf with doors” with other spaces in it" in " ".join(said.split())
+
+
 def test_codes_for_blanks_with_a_decimal_point():
     r = np.random.default_rng(0)
     d = pd.DataFrame(

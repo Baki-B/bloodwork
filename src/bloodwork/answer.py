@@ -39,6 +39,18 @@ def guess_target(s: Sample):
     return found[0] if len(found) == 1 else None
 
 
+def _one_spelling(c):
+    """The answers row by row, where "ckd " counts as "ckd" and yes as Yes. A single a may well be another letter than A."""
+    if c.texts is None or c.is_number:
+        return c.codes
+    first, same = {}, np.arange(c.distinct + 1)
+    same[-1] = -1
+    for i in np.argsort(-c.counts, kind="stable"):
+        text = " ".join(c.texts[i].split())
+        same[i] = first.setdefault(text.casefold() if len(text) > 1 else text, i)
+    return same[c.codes]
+
+
 class Target:
     def __init__(self, s: Sample, name: str):
         self.s, self.name, self.perhaps = s, name, []  # perhaps: leaks that may be nothing but strong columns
@@ -48,7 +60,7 @@ class Target:
             (not c.is_number) or c.distinct <= 2 or (c.is_whole and c.distinct <= 20 and c.distinct < 0.2 * c.n and not _hill(c))
         )
         if self.is_class:
-            y, codes = pd.factorize(c.codes[self.rows])
+            y, codes = pd.factorize(_one_spelling(c)[self.rows])
             self.y, self.k = y, len(codes)
             self.labels = [c.text(i) for i in codes]
         else:
@@ -103,7 +115,7 @@ class Target:
 
     @cached_property
     def _grid(self):
-        cols = [c for c in self.others if not c.is_label]
+        cols = [c for c in self.others if not c.is_label or self.told[c.name] >= 0.85]  # a number of the file may give all away
         if len(cols) > 80:
             told = self.told
             cols = sorted(cols, key=lambda c: -told.get(c.name, 0))[:80]
@@ -289,47 +301,82 @@ def _cut_by_answer(x, y, k, learn, depth=3):
 
 
 def answer_leak(t: Target):
-    """One column that knows the answer. Strong is not enough: it has to stand out from all the others."""
+    """Columns that know the answer. Strong is not enough: one of them has to stand out from all the others, or to be filled in for
+    one answer only."""
     everything = sorted(((c, v) for c, v in t.told.items() if c not in t.leaks), key=lambda x: -x[1])
     if not everything:
         return None
     # strong and honest: what the notes say is known before, and the date itself when the answer grows with the years
     honest = {c.name for c in t.others if c.filled == c.n and not c.disguised.any() and dates_of(c) is not None}
     ranked = [(c, v) for c, v in everything if t.s.notes.get(c, {}).get("known") != "before" and (v >= SURE or c not in honest)]
-    level, found, how = 0, [], "strong"
+    level, strong = 0, []
     scores = [v for _, v in ranked] + [0.0]
     for m in range(1, min(4, len(scores))):  # a leak may come with its own twins
         if scores[m - 1] < (0.85 if m == 1 else 0.95):
             break
         if 1 - scores[m] >= 4 * max(1 - scores[m - 1], 1e-3):
-            level, found = 2 if scores[m - 1] >= SURE else 1, [n for n, _ in ranked[:m]]
-    late = [(c, k, turned) for c, (k, v, turned) in t.afterwards.items() if v >= 0.9 and c not in found and c in dict(ranked) and t.k > 2]
-    details = {"columns": [list(r) for r in everything[:3]]}
-    if late and len(late) <= 3:
-        found += [c for c, _, _ in late]
-        level = max(level, 1)
-        if len(found) == len(late):
-            how = "afterwards"
-            c, k, turned = late[0]
-            usual = np.bincount(t.s.by_name[c].codes[t.rows] + 1).argmax() - 1
-            details |= {"class": t.labels[k], "turned": turned, "usual": None if usual < 0 else str(t.s.by_name[c].text(usual))}
-            details["same"] = [
-                a
-                for a, b, other in late
-                if (b, other) == (k, turned) and (np.bincount(t.s.by_name[a].codes[t.rows] + 1).argmax() == 0) == (usual < 0)
-            ]
+            level, strong = 2 if scores[m - 1] >= SURE else 1, [n for n, _ in ranked[:m]]
+    # written down after the outcome: the lifeboat on the Titanic, and the number of the body
+    filled = {c: k for c, _ in ranked if (k := _filled_for(t, c)) is not None}
+    along = [c for c, _ in ranked if c not in filled and c not in strong and any(_changes_with(t, c, x) for x in filled)]
+    groups = []
+    for k in dict.fromkeys(filled.values()):
+        names = [c for c in filled if filled[c] == k and c not in strong]
+        groups += [[t.labels[k], all((t.y[_there(t, c)] == k).all() for c in names), names]] if names else []
+    late = [
+        (c, k, turned)
+        for c, (k, v, turned) in t.afterwards.items()
+        if t.k > 2 and v >= 0.9 and c in dict(ranked) and c not in [*strong, *filled, *along]
+    ]
+    late = late if len(late) <= 3 else []
+    found = [*strong, *(c for *_, names in groups for c in names), *along, *(c for c, _, _ in late)]
+    details = {
+        "columns": [list(r) for r in everything[:3]],
+        "found": found,
+        "strong": strong,
+        "filled": groups,
+        "along": along,
+        "late": None,
+    }
+    if late:
+        c, k, turned = late[0]
+        usual = _usual(t, c)
+        same = [a for a, b, other in late if (b, other) == (k, turned) and (_usual(t, a) < 0) == (usual < 0)]
+        text = None if usual < 0 else str(t.s.by_name[c].text(usual))
+        details["late"] = {"class": t.labels[k], "turned": turned, "usual": text, "same": same}
     if found:
-        blank = t.s.by_name[found[0]]
-        same, seen = np.bincount(blank.codes[t.rows] + 1).argmax() == 0, t.afterwards.get(found[0], (0, 0, False))
-        details |= {
-            "blank": bool(same and seen[1] >= 0.9 and (t.k == 2 or not seen[2])),
-            "with": t.score(),
-            "without": t.score(without=found),
-        }
-        empty = details["blank"] or how == "afterwards" and details["usual"] is None
-        if empty and details["with"] - details["without"] >= 10:  # the lifeboat of the Titanic: somebody wrote it down afterwards
-            level = 2
-    return everything[0][1], details | {"found": found, "level": level, "how": how}
+        details |= {"blank": len(strong) == 1 and strong[0] in filled, "with": t.score(), "without": t.score(without=found)}
+        cost = details["with"] - details["without"]
+        empty = filled or late and details["late"]["usual"] is None
+        sure = empty and cost >= 10 or filled and max(t.told[c] for c in filled) >= 0.85
+        level = 2 if sure else max(level, 1)
+    return everything[0][1], details | {"level": level}
+
+
+def _there(t, name):
+    c = t.s.by_name[name]
+    return ~np.append(c.disguised, True)[c.codes[t.rows]]
+
+
+def _usual(t, name):
+    """The most common value among the rows with an answer. -1 is a blank."""
+    return int(np.bincount(t.s.by_name[name].codes[t.rows] + 1).argmax()) - 1
+
+
+def _filled_for(t, name):
+    """The answer that this column is filled in for, when it is blank for nearly all the others."""
+    there = _there(t, name)
+    if not t.is_class or there.all() or there.sum() < 20:
+        return None
+    many = np.bincount(t.y[there], minlength=t.k)
+    k = int(many.argmax())
+    chance = there.sum() * (t.y != k).mean()  # so many of the others would be among them if it had nothing to do with the answer
+    return k if chance >= 10 and there.sum() - many[k] <= 0.2 * chance else None
+
+
+def _changes_with(t, name, other):
+    """Has this column its usual value exactly where the other one is blank?"""
+    return ((t.s.by_name[name].codes[t.rows] != _usual(t, name)) == _there(t, other)).mean() >= 0.99
 
 
 def formula_leak(t: Target):
@@ -636,10 +683,10 @@ def unanswered_rows(t):
 
 
 def signal(t):
-    """What the test model reaches. Near zero, the columns say nothing about the answer."""
+    """What the test model reaches. Near zero, the columns say nothing about the answer, unless they hold sentences: it cannot read those."""
     if all(c.is_label for c in t.others):  # nothing to learn from
         return None
-    return t.score(), {"without": list(t.leaks)}
+    return t.score(), {"without": list(t.leaks), "prose": any(c.is_prose and c.name not in t.leaks for c in t.others)}
 
 
 ANSWER = [

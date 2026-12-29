@@ -123,7 +123,9 @@ class Dates:
             if old:
                 self.century.append(i)
         self.zoned = any(len(t) > 16 and ZONE.search(t) for t in texts)
-        self.share = sum(self.styles.values()) / max(int(np.sum(counts)), 1)
+        for i in self.impossible:  # a version such as 1.0.19 is no second way of writing dates
+            self.styles[found[i][0]] -= int(counts[i])
+        self.styles = {style: k for style, k in self.styles.items() if k}
         self.monthly = set(self.styles) <= {"2024-12", "12/2024", "Dec 2024", "Dec-24"}
         self.rises = bool((np.diff(self.when[np.argsort(np.asarray(texts, str))]) >= 0).all())  # does sorting the texts sort the dates?
 

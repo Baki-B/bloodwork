@@ -173,7 +173,7 @@ def _judge(test, v, d, p90):
     if test == "rows_per_column":
         return CRITICAL if v < 1 else HIGH if v < 10 else NORMAL, 10
     if test == "signal":
-        return HIGH if v < 5 else NORMAL, 5
+        return HIGH if v < 5 and not d["prose"] else NORMAL, 5
     raise KeyError(test)
 
 

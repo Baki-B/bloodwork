@@ -67,6 +67,11 @@ AHEAD = set(
     "due end ends ending expiry expires expiration deadline plan planned scheduled schedule target next maturity valid until to forecast estimated expected renewal "
     "warranty retirement completion finish bitiş son vade planlanan beklenen geçerlilik".split()
 )
+# A rate can be anything, but the rate of one of these is a percentage: nobody has more graduates than students
+SHARE_OF = set(
+    "graduation grad retention acceptance admission occupancy attendance participation response conversion literacy employment unemployment dropout completion "
+    "turnout success approval vaccination survival".split()
+)
 FLAGS = 3  # so few different values are a code, not a measurement
 SOFT = {"age", "year", "size", "count", "money"}  # these names are used for other things too: a wage may be the logarithm of a wage
 
@@ -74,6 +79,8 @@ SOFT = {"age", "year", "size", "count", "money"}  # these names are used for oth
 def kind_of(c, others=()):
     """(kind, lowest, highest) that the name of the column announces, or None. others: the words in the names of the other columns."""
     w = words(c.name)
+    if "rate" in w and SHARE_OF & set(w) and not (OTHER - {"rate"}) & set(w):
+        return "percent", 0, 100
     if any(x in OTHER for x in w):
         return None
     hits = {kind: i for kind, (names, _, _) in KINDS.items() for i, x in enumerate(w) if x in names.split()}

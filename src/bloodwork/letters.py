@@ -22,7 +22,8 @@ def unbreak(text):
             now = text
             try:
                 for wrote, read in steps:
-                    now = b"".join(x.encode("latin-1" if x in "\x81\x8d\x8f\x90\x9d" else wrote) for x in now).decode(read)
+                    parts = re.split("([\x81\x8d\x8f\x90\x9d])", now)  # these five bytes are no letters in Windows
+                    now = b"".join(x.encode("latin-1" if k % 2 else wrote) for k, x in enumerate(parts)).decode(read)
             except (UnicodeError, TypeError):  # not broken in this way, or no text
                 continue
             likely = re.fullmatch(f"[\0-~{single}{half}]*", now) or (

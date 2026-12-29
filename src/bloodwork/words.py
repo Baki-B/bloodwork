@@ -75,6 +75,7 @@ UI = {
         "sorted_fine": "sorted, but it does no harm",
         "in_time": "in the order of {c}",
         "without": "without {c}",
+        "unread": "it cannot read sentences",
         "script": "Written by bloodwork for {name}. Read it before you run it: every step says what it is for.",
         "training": "When you train and examine a model:",
         "look": "Look at these before deciding:",
@@ -163,6 +164,7 @@ UI = {
         "sorted_fine": "sıralı, ama zararı yok",
         "in_time": "{c} sırasında",
         "without": "{c} olmadan",
+        "unread": "cümleleri okuyamaz",
         "script": "{name} için bloodwork yazdı. Çalıştırmadan önce oku: her adımın ne işe yaradığı üstünde yazıyor.",
         "training": "Model eğitip sınarken:",
         "look": "Karar vermeden önce bunlara bak:",
@@ -271,6 +273,10 @@ SAY = {
         "empty_cells": "{pct} of all cells are blank.",
         "blank_rows": "{k} rows are completely blank.",
         "header": "{k} rows hold the names of the columns once more. Were several files put together?",
+        "shifted": "{k} rows are shifted, such as row {i}: from {c} on, the cells belong {by} further {way}. The other tests see these rows put right.",
+        "short": "{k} rows end early, such as row {i}: {a} cells instead of {b}. If the missing one is not the last, its values stand under the wrong names.",
+        "by": ["one column", "two columns", "three columns"],
+        "way": ["left", "right"],
         "blank": "{c} is {p} blank",
         "disguised_blanks": "{list}. To pandas these are ordinary values, not blanks.",
         "polluted": "In a number column they go into every average.",
@@ -357,7 +363,10 @@ SAY = {
         "leak_one": "{c} alone gives away {pct} of the answer.",
         "leak_all": "{c} alone gives away the whole answer.",
         "leak_more": "{list}: each one gives away the answer almost alone.",
-        "leak_filled": "{list}: only filled in where the answer is {v}.",
+        "leak_filled": "{list}: {only} filled in where the answer is {v}.",
+        "only": ["almost only", "only"],
+        "leak_along": "{list} changes in the same rows.",
+        "leak_along_many": "{list} change in the same rows.",
         "leak_differs": "{list}: the same nearly everywhere, except where the answer is {v}.",
         "leak_empty": "{list}: only blank where the answer is {v}.",
         "leak_only": "{c} is {x} where the answer is {v}, and nowhere else.",
@@ -379,6 +388,7 @@ SAY = {
         "rows_per_column": "{rows} rows for {columns} columns.",
         "unanswered_rows": "{rows} rows have no answer.",
         "signal": "A test model scores {v} of 100. The columns say almost nothing about the answer.",
+        "signal_rest": "Without {list}, a test model scores {v} of 100. The other columns say almost nothing about the answer.",
         "shared_groups": "In {pct} of the test rows, {c} has a value the training file already knows. A test model scores {a} of 100 on known values and {b} on new ones.",
         "time_overlap": "By {c}, {pct} of the training rows are later than the middle of the test file. A test model scores {a} of 100 when it knows later days and {b} when it does not.",
         "told_apart": "A test model tells from which file a row comes and scores {v} of 100. With two alike files it would be guessing.",
@@ -397,6 +407,10 @@ SAY = {
         "empty_cells": "Boş hücrelerin oranı {pct}.",
         "blank_rows": "{k} satır bomboş.",
         "header": "{k} satırda sütun adları yeniden yazılmış. Birkaç dosya mı birleştirildi?",
+        "shifted": "Kaymış satır var ({k} tane, ilki {i}. satır): {c} sütunundan başlayarak hücreler {by} {way} olmalı. Öteki testler bunları düzeltilmiş sayar.",
+        "short": "Erken biten satır var ({k} tane, ilki {i}. satır): {b} hücre yerine {a}. Eksik olan son hücre değilse değerler yanlış sütunda duruyor.",
+        "by": ["bir sütun", "iki sütun", "üç sütun"],
+        "way": ["solda", "sağda"],
         "blank": "{c} {p} boş",
         "disguised_blanks": "{list}. Pandas bunları boşluk değil, sıradan değer sanır.",
         "polluted": "Sayı sütununda durdukları için bütün ortalamalara karışıyorlar.",
@@ -483,7 +497,10 @@ SAY = {
         "leak_one": "{c} tek başına cevabı {pct} oranında ele veriyor.",
         "leak_all": "{c} tek başına cevabın tamamını ele veriyor.",
         "leak_more": "{list}: her biri cevabı neredeyse tek başına ele veriyor.",
-        "leak_filled": "{list}: yalnızca cevabın {v} olduğu satırlarda dolu.",
+        "leak_filled": "{list}: {only} cevabın {v} olduğu satırlarda dolu.",
+        "only": ["neredeyse yalnızca", "yalnızca"],
+        "leak_along": "{list} de aynı satırlarda değişiyor.",
+        "leak_along_many": "{list} de aynı satırlarda değişiyor.",
         "leak_differs": "{list}: neredeyse her yerde aynı, yalnızca cevabın {v} olduğu satırlarda farklı.",
         "leak_empty": "{list}: yalnızca cevabın {v} olduğu satırlarda boş.",
         "leak_only": "{c}: cevabın {v} olduğu satırlarda {x}, başka hiçbir yerde değil.",
@@ -505,6 +522,7 @@ SAY = {
         "rows_per_column": "{columns} sütun için {rows} satır var.",
         "unanswered_rows": "{rows} satırın cevabı yok.",
         "signal": "Deneme modeli 100 üzerinden {v} puan alıyor. Sütunlar cevap hakkında neredeyse hiçbir şey söylemiyor.",
+        "signal_rest": "{list} olmadan deneme modeli 100 üzerinden {v} puan alıyor. Öteki sütunlar cevap hakkında neredeyse hiçbir şey söylemiyor.",
         "shared_groups": "Sınav satırlarının {pct} kadarında {c}, eğitim dosyasında da geçen bir değer. Deneme modeli bildiği değerlerde 100 üzerinden {a}, yenilerde {b} puan alıyor.",
         "time_overlap": "{c} sütununa göre eğitim satırlarının {pct} kadarı sınav dosyasının ortasından daha yeni. Deneme modeli sonraki günleri bilince 100 üzerinden {a}, bilmeyince {b} puan alıyor.",
         "told_apart": "Deneme modeli bir satırın hangi dosyadan geldiğini bilmeye çalışınca 100 üzerinden {v} puan alıyor. Dosyalar benzer olsaydı yalnızca tahmin ederdi.",
@@ -531,6 +549,8 @@ ONE = {  # what English says of a single one. Turkish makes no difference
     "broken": "1 row had too many cells and was left out.",
     "blank_rows": "1 row is completely blank.",
     "header": "1 row holds the names of the columns once more. Were several files put together?",
+    "short": "Row {i} ends early: {a} cells instead of {b}. If the missing one is not the last, its values stand under the wrong names.",
+    "shifted": "Row {i} is shifted: from {c} on, its cells belong {by} further {way}. The other tests see it put right.",
     "doubts": "worth a look: row {rows}",
 }
 
@@ -728,12 +748,23 @@ def _near(a, b, most=36):
     marks = [a.index(x) for x in ("\ufffd", "ï¿½") if x in a] or [0]
     at = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), 0) if b else min(marks)
     start = max(0, at - 12) if max(len(a), len(b or "")) > most else 0
+    word = a.rfind(" ", 0, start) + 1
+    start = word if start - word < 10 else start
     return tuple(t and "…" * (start > 0) + t[start:] for t in (a, b))
+
+
+def _spelled(change, say):
+    """Two spellings of one text, and of a long one the part where they differ."""
+    a, b = (" ".join(t.split()) for t in change[:2])
+    if a == b:
+        return say["spaces"].format(a=quote(a))
+    a, b = map(quote, _near(a, b))
+    return say["typo" if change[2:] else "variant"].format(a=a, b=b)
 
 
 def quote(v):
     v = str(v)
-    v = " ".join(v.split()) if v.strip() == v else v
+    v = " ".join(v.split()) if v.strip() == v else v.replace("\t", "\\t").replace("\r", "").replace("\n", "\\n")
     return f"“{v[:40]}…”" if len(v) > 41 else f"“{v}”"
 
 
@@ -775,7 +806,7 @@ def _tell(r, lang, target):
         if d["ignored"]:
             out += " " + say["besides"].format(list=", ".join(d["ignored"][:4]))
         return out + (
-            " " + say["copies_exam"].format(met=whole(d["met"]), new=whole(d["new"])) if d.get("met", 0) - d.get("new", 0) >= 1 else ""
+            " " + say["copies_exam"].format(met=whole(d["met"]), new=whole(d["new"])) if d.get("met", 0) - d.get("new", 0) >= 3 else ""
         )
     if t == "twin_columns":
         alone, two = len(d["groups"]) == 1, max(map(len, d["groups"])) == 2
@@ -787,8 +818,22 @@ def _tell(r, lang, target):
         rows = counted(say, "blank_rows", d["rows"], lang).format(k=n(d["rows"]))
         return " ".join([say[t].format(pct=p(r.value))] * (r.value > r.limit) + [rows] * (d["rows"] > 0))
     if t == "mixed_columns":
-        again = [counted(say, "header", f[3], lang).format(k=n(f[3])) for f in d["columns"] if f[1] == "header"]
-        rest = [say[f[1]].format(c=f[0], v=", ".join(q(x) for x in f[2])) for f in d["columns"] if f[1] not in ("header", "number")]
+        again = [
+            counted(say, "shifted", f[3], lang).format(
+                k=n(f[3]), i=n(f[2][0]), c=f[0], by=say["by"][abs(f[4]) - 1], way=say["way"][f[4] > 0]
+            )
+            for f in d["columns"]
+            if f[1] == "shifted"
+        ]
+        again += [
+            counted(say, "short", f[3], lang).format(k=n(f[3]), i=n(f[2][0]), a=n(f[4]), b=n(f[5])) for f in d["columns"] if f[1] == "short"
+        ]
+        again += [counted(say, "header", f[3], lang).format(k=n(f[3])) for f in d["columns"] if f[1] == "header"]
+        rest = [
+            say[f[1]].format(c=f[0], v=", ".join(q(x) for x in f[2]))
+            for f in d["columns"]
+            if f[1] not in ("shifted", "short", "header", "number")
+        ]
         return " ".join(again + ([_capital(some(rest) + ".")] if rest else []))
     if t == "codes_as_numbers":
         said = (say[kind if kind in ("namibia", "america") else "becomes"].format(c=c, a=a, b=b) for c, a, b, kind in d["columns"])
@@ -799,11 +844,7 @@ def _tell(r, lang, target):
             + "."
         )
     if t == "spelling_variants":
-        kind = lambda x: "typo" if x[2:] else "spaces" if q(x[0]) == q(x[1]) else "variant"
-        return (
-            some(say["in"].format(c=f[0], v=", ".join(say[kind(x)].format(a=q(x[0]), b=q(x[1])) for x in f[1][:2])) for f in d["columns"])
-            + "."
-        )
+        return some(say["in"].format(c=f[0], v=", ".join(_spelled(x, say) for x in f[1][:2])) for f in d["columns"]) + "."
     if t == "broken_letters":
         return (
             some(
@@ -854,17 +895,18 @@ def _tell(r, lang, target):
         a, b = (d["met"], d["new"]) if t == "shared_groups" else (d["mixed"], d["later"])
         return say[t].format(pct=p(r.value), c=d["column"], a=whole(a), b=whole(b))
     if t == "answer_leak":
-        f = d["found"]
-        first = (
-            say[
-                ("leak_empty" if d["turned"] else "leak_filled") if d["usual"] is None else "leak_only" if d["turned"] else "leak_differs"
-            ].format(c=f[0], list=", ".join(d["same"]), v=q(d["class"]), x=q(d["usual"]))
-            if d["how"] == "afterwards"
-            else say["leak_all" if r.value >= 0.995 else "leak_one"].format(c=f[0], pct=p(r.value))
-            if len(f) == 1
-            else say["leak_more"].format(list=", ".join(f))
-        )
-        return first + (" " + say["leak_blank"] if d.get("blank") and d["how"] != "afterwards" else "") + exam()
+        f, late, names = d["strong"], d["late"], lambda xs: some(xs).replace("; ", ", ")
+        out = [say["leak_all" if r.value >= 0.995 else "leak_one"].format(c=f[0], pct=p(r.value))] if len(f) == 1 else []
+        out += [say["leak_more"].format(list=", ".join(f))] if len(f) > 1 else []
+        out += [say["leak_blank"]] if d["blank"] else []
+        for answer, exact, columns in d["filled"]:
+            out.append(say["leak_filled"].format(list=names(columns), v=q(answer), only=say["only"][exact]))
+        if d["along"]:
+            out.append(say["leak_along" + "_many" * (len(d["along"]) > 1)].format(list=names(d["along"])))
+        if late:
+            how = "leak_empty" if late["usual"] is None else "leak_only" if late["turned"] else "leak_differs"
+            out.append(say[how].format(c=late["same"][0], list=names(late["same"]), v=q(late["class"]), x=q(late["usual"])))
+        return " ".join(out) + exam()
     if t == "formula_leak":
         if "weights" in d:
             return say["formula"].format(v=formula(d, target, lang)) + exam()
@@ -899,12 +941,10 @@ def _tell(r, lang, target):
         few = counted(say, "few", d["rows"], lang).format(a=q(d["smallest"]), k=n(d["rows"]))
         return " ".join(out + ([few] if d["rows"] < 10 else []))
     if t in ("signal", "told_apart"):
-        more = (
-            " " + say["besides"].format(list=", ".join(d["without"][:4]) + (" …" if len(d["without"]) > 4 else ""))
-            if t == "told_apart" and d["without"]
-            else ""
-        )
-        return say[t].format(v=whole(r.value)) + more
+        without = ", ".join(d["without"][:4]) + (" …" if len(d["without"]) > 4 else "")
+        if t == "signal":
+            return say["signal_rest" if without else "signal"].format(v=whole(r.value), list=without)
+        return say[t].format(v=whole(r.value)) + (" " + say["besides"].format(list=without) if without else "")
     if t == "drift":
         out = []
         for c, x, kind, a, b in d["columns"]:
@@ -1072,6 +1112,8 @@ def remark(r, lang):
         return ui["in_time"].format(c=d["along"])
     if r.test in ("same_group", "time_order"):
         return d["column"]
+    if r.test == "signal" and r.value < r.limit:
+        return ui["unread"]
     if r.test in ("signal", "told_apart") and d["without"]:
         return ui["without"].format(c=", ".join(d["without"][:2]) + (" …" if len(d["without"]) > 2 else ""))
     return ""

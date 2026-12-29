@@ -25,7 +25,7 @@ LABELS = {
     write(word) + end: kind
     for kind, texts in (("sum", CERTAIN + SUM), ("mean", MEAN))
     for word in texts
-    for write in (str, str.upper, str.title, str.capitalize)
+    for write in (str, str.upper, str.title, str.capitalize, lambda t: t.replace("i", "İ").upper())
     for end in ("", ":")
 }
 
@@ -34,12 +34,17 @@ def blank_rows(s):
     return np.logical_and.reduce([c.codes < 0 for c in s.columns]) if len(s.columns) > 1 else np.zeros(s.n, bool)
 
 
+def own_name(c):
+    """The rows in which a column holds its own name."""
+    return np.append(pd.Index(c.texts).isin([c.name, c.name.strip()]), False)[c.codes]
+
+
 def names_again(s):
     """Rows that hold the names of the columns. That happens when files are put together."""
     hits = np.zeros(s.n, int)
     for c in s.columns:
         if c.texts is not None:
-            hits += np.append(pd.Index(c.texts).isin([c.name, c.name.strip()]), False)[c.codes]
+            hits += own_name(c)
     return hits >= max(2, 0.5 * len(s.columns))
 
 

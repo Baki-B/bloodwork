@@ -10,7 +10,8 @@ import pandas as pd
 
 from .dates import Dates, looks_like_dates
 from .meaning import KINDS
-from .names import is_naming, words
+from .names import is_naming, is_time, words
+from .shifted import shifted_rows, straighten
 
 # What pandas turns into NaN by itself. Anything else that means "no value" is a disguised blank.
 BLANK = {
@@ -116,6 +117,7 @@ DISGUISED = {
 CODES = {
     float(x) for k in (2, 3, 4, 5, 6, 7) for x in (10**k - 1, 10**k - 2, 10**k - 3, 10**k - 4, 8 * (10**k - 1) // 9, 7 * (10**k - 1) // 9)
 }
+CODES |= {float(10**k - 1) for k in (8, 9, 10)}
 CODES |= {-x for x in CODES} | {-float(x) for x in range(1, 10)} | {-999.25}
 POINT = {-0.99, -9.99, -99.9, -99.99, -999.9, -999.99, -9999.9, -9999.99}  # the same where the column has a decimal point
 WRITTEN = re.compile(
@@ -130,13 +132,43 @@ UNITS = set(
 )
 MONEY = set("usd eur gbp try tl dollar euro lira".split())
 SIZES = {"k", "m", "mn", "mio", "b", "bn", "million", "billion"}  # €1.2M next to €900K
-GROUPED = re.compile(r"-?\d{1,3}(['\s\u00a0\u202f]\d{3})+([.,]\d+)?")  # 1'200'000 and 1 200 000, but 5'4 is a height
+GROUPED = re.compile(r"-?\d{1,3}(['\s\u00a0\u202f]\d{3})+([.,]\d+)?")
+THOUSANDS = {s: re.compile(rf"-?[1-9]\d{{0,2}}(?:\{s}\d{{3}})+") for s in ",."}  # 1,200 and 12,345,678, but not 0,123
+BARE = re.compile(r"-?(?:\d+\.?\d*|\.\d+)")
 NAMES_TOO = ["Na", "Nan", "None", "Null", "Nil"]  # a host from Seoul, a province of Thailand
 BOAT = re.compile(r"(?!.{9})(?:\d{1,3}|[A-Za-z])(?:[ /-]?(?:\d{1,3}|[A-Za-z])(?![A-Za-z]))*")
 MEASURED = {w for announced, *_ in KINDS.values() for w in announced.split()}
 CODED = re.compile(r"(?=.*\d)[^\W_]{0,6}[-_./ ]?[\w.\-/]{1,12}")  # A12, 16b, v1, 2.x, 1.2.3
 CAPITALS = re.compile(r"[A-Z0-9]{2,5}")
 EXACT = 2.0**53  # above this, two different whole numbers can be the same float
+
+
+def is_bare(texts):
+    """Numbers without any sign, as pandas and the repair both read them. 1e-05 is none of these."""
+    return np.array([bool(BARE.fullmatch(t.strip())) for t in texts], dtype=bool)
+
+
+def _sign(parts):
+    """What stands before and behind a number: "$" and "kg"."""
+    return parts[1] or "", ONE.sub("", (parts[3] or "").strip().casefold())
+
+
+def _spaced(parts):
+    """5'4 is a height and 3, 26 are two pages. In 1'200'000 and 1 200 000 the gaps stand where they should."""
+    return any(re.search(r"['\s\u00a0\u202f]", p[2]) and not GROUPED.fullmatch(p[2]) for p in parts.values())
+
+
+def _known(after):
+    return not after or after in UNITS | SIZES | {"+"} or re.fullmatch(r"[^\W\d_]{3,}\.?( [^\W\d_]+\.?)*", after)
+
+
+def _digits(parts):
+    return re.sub(r"['\s\u00a0\u202f]", "", parts[2])
+
+
+def _value(parts, digits, decimal):
+    v = float(digits.replace("." if decimal == "," else ",", "").replace(decimal, "."))
+    return -v if parts[0].startswith(("(", "-")) else v
 
 
 class Column:
@@ -159,6 +191,7 @@ class Column:
             self.nested = True
             codes, uniques = pd.factorize(series.astype(object).map(str, na_action="ignore"))
         self.typed = numeric
+        self.strings = False  # nothing but texts? A sheet may hold 5 and "$5" in one column
         if numeric:
             values = np.asarray(uniques, dtype=float)
             texts = None
@@ -167,7 +200,8 @@ class Column:
                 texts = np.array([str(u) for u in uniques], dtype=object)
         else:
             texts = np.array(uniques, dtype=object)
-            if pd.api.types.infer_dtype(texts, skipna=False) != "string":
+            self.strings = pd.api.types.infer_dtype(texts, skipna=False) == "string"
+            if not self.strings:
                 texts = np.array([u if isinstance(u, str) else str(u) for u in uniques], dtype=object)
             values = pd.to_numeric(pd.Series(texts, dtype=object), errors="coerce").to_numpy(float)
             blank = np.zeros(len(texts), bool)
@@ -189,7 +223,6 @@ class Column:
         self.written = None  # how numbers were written when not as plain numbers: ("$", "", ".")
         self.strangers = []  # text sitting in a column of numbers
         self.units = []  # [example, how many] for every unit, when a column of numbers mixes them
-        self.foreign = []  # units of a few cells only: 12 lbs in a column of kilograms
         self.is_number = numeric and self.filled > 0
         if not numeric and self.filled:
             self._read_texts()
@@ -208,7 +241,7 @@ class Column:
                 self.disguised[i] = t.casefold() not in ("missing", "blank", "empty", "unk", "?") and t not in NAMES_TOO
         elif self.distinct >= 100 and sum(bool(re.search(r"[^\W\d_]{4}", t)) for t in some) >= 0.7 * len(some):
             self.disguised &= ~((self.counts <= max(1, 0.0005 * self.filled)) & np.isin(self.texts.astype(str), NAMES_TOO))
-        if self.distinct >= 100 and sum(bool(CAPITALS.fullmatch(t)) for t in some) >= 0.9 * len(some):
+        if self.distinct >= 100 and sum(bool(CAPITALS.fullmatch(t)) for t in some) >= 0.75 * len(some):
             for i in np.flatnonzero(self.disguised & (self.counts <= 3)):  # NAN is the airport of Nadi, and UNK that of Unalakleet
                 self.disguised[i] = not CAPITALS.fullmatch(self.texts[i])
         real = self.filled - self.counts[self.disguised].sum()
@@ -228,7 +261,9 @@ class Column:
             # the lifeboats 1 to 16 and A to D: no numbers either. But in an age, M is a slip
             self.is_number = sum(bool(BOAT.fullmatch(self.texts[i])) for i in odd) < 0.8 * len(odd)
         if self.is_number:
-            self.strangers = [str(self.texts[i]) for i in odd[np.argsort(-self.counts[odd])]]
+            self._read_signs(odd)
+            odd = odd[~np.isfinite(self.values[odd])]
+            self.strangers = [str(self.texts[i]) for i in odd[np.argsort(-self.counts[odd], kind="stable")]]
         elif real and not self.dates:
             self._read_written_numbers()
         if self.dates:
@@ -249,6 +284,42 @@ class Column:
         read = self.counts[np.isfinite(d.when)].sum()
         return d if read >= 0.75 * (self.filled - self.counts[self.disguised].sum()) else None
 
+    def _read_signs(self, odd):
+        """$4.99 among many 0, 1,250 where most are below 1,000, 72 kg where the others have no unit: these are numbers as well. A sign
+        that could change the number, such as 5% among 0.05 or 3.0M, is left alone, and so are 72 kg and 150 lb side by side."""
+        parts = {i: m.groups() for i in odd if (m := WRITTEN.match(self.texts[i]))}
+        plain = np.isfinite(self.values)
+        if not parts or _spaced(parts) or not is_bare(self.texts[plain]).all():
+            return
+        signs = [{x for p in parts.values() if (x := _sign(p)[k])} for k in (0, 1)]
+        if max(map(len, signs)) > 1:
+            return
+        before, after = ("".join(x) for x in signs)
+        if not self.values[plain].any():  # 0 is 0 in every unit
+            clear = _known(after)
+        elif MEASURED & set(words(self.name)):
+            clear = after in UNITS - {"s"} and not is_time(self.name)  # but "4 years" is no year, and 30s no age
+        else:  # a single "2019 dollars" may come from a heading, and 12d may be a flat
+            clear = after in UNITS and len(parts) >= 3 and not (len(after) == 1 and after.isalpha())
+        if after and (not clear or after == "%" and 0 < np.abs(self.values[plain]).max() <= 1):
+            return
+        digits = {i: _digits(p) for i, p in parts.items()}
+        decimal = "."
+        if not all(THOUSANDS[","].fullmatch(d.partition(".")[0]) for d in digits.values() if "," in d):
+            # 3,5 among 3.5 is a slip, and 35 would be another one. And 1,2 among 1, 2 and 3 may be two answers
+            if any("." in t for t in [*self.texts[plain], *digits.values()]) or not all(
+                re.fullmatch(r"-?\d+(,\d\d)?", d) for d in digits.values()
+            ):
+                return
+            decimal = ","
+        values = self.values.copy()
+        for i, d in digits.items():
+            try:
+                values[i] = _value(parts[i], d, decimal)
+            except ValueError:  # 3.0.1 is a version
+                return
+        self.values, self.written = values, (before, after, decimal)
+
     def _read_written_numbers(self):
         """$1,200 and 45% and 3,14 are numbers to a person. They count as such when the whole column is written the same way."""
         real = np.flatnonzero(~self.disguised)
@@ -258,12 +329,17 @@ class Column:
         parts = {i: m.groups() for i in real if (m := WRITTEN.match(self.texts[i]))}
         if self.counts[list(parts)].sum() < 0.9 * self.counts[real].sum():
             return
-        signs = {}
-        for i, (_, before, _, after, _) in parts.items():
-            k = (before or "", ONE.sub("", (after or "").strip().casefold()))
-            signs[k] = signs.get(k, 0) + int(self.counts[i])
+        signs, zeros = {}, 0
+        for i, p in parts.items():
+            if self.values[i] == 0:  # 0 next to $4.99 needs no sign
+                zeros += int(self.counts[i])
+            else:
+                signs[_sign(p)] = signs.get(_sign(p), 0) + int(self.counts[i])
+        if not signs:
+            return
         (before, after), k = max(signs.items(), key=lambda x: x[1])
-        if any(re.search(r"['\s\u00a0\u202f]", p[2]) and not GROUPED.fullmatch(p[2]) for p in parts.values()):
+        k += zeros
+        if _spaced(parts):
             return
         # 12 lbs among kilograms, or € among $: another unit, not another way of writing. A missing unit says nothing
         other = {u for u in signs if u[1] in UNITS and after in UNITS and u[1] != after or u[0] and before and u[0] != before}
@@ -271,41 +347,41 @@ class Column:
             self._find_units(parts)
             if self.units or k < 0.9 * self.counts[real].sum():
                 return
-        if after and after not in UNITS | SIZES | {"+"} and not re.fullmatch(r"[^\W\d_]{3,}\.?( [^\W\d_]+\.?)*", after):
+        if not _known(after):
             return
-        digits = {i: re.sub(r"['\s\u00a0\u202f]", "", p[2]) for i, p in parts.items()}
+        digits = {i: _digits(p) for i, p in parts.items()}
         comma = [d for d in digits.values() if "," in d]
         dot = [d for d in digits.values() if "." in d]
         both = [d for d in comma if "." in d]
-        groups = lambda ds, sep: all(re.fullmatch(rf"-?\d{{1,3}}(\{sep}\d{{3}})+", d) for d in ds)
+        groups = lambda ds, sep: all(THOUSANDS[sep].fullmatch(d) for d in ds)
         if both:
             decimal = "," if both[0].rfind(",") > both[0].rfind(".") else "."
         elif comma:
             decimal = "." if groups(comma, ",") else ","
         else:
             decimal = "," if dot and any(d.count(".") > 1 for d in dot) and groups(dot, ".") else "."
-        groups_by = "." if decimal == "," else ","
         values = self.values.copy()
         for i, d in digits.items():
-            if (parts[i][1] or "", ONE.sub("", (parts[i][3] or "").strip().casefold())) in other:
+            if _sign(parts[i]) in other:
                 values[i] = np.nan  # nobody may take 12 lbs for 12 kg
                 continue
             try:
-                v = float(d.replace(groups_by, "").replace(decimal, "."))
+                values[i] = _value(parts[i], d, decimal)
             except ValueError:
                 return  # 3.0.1 is a version, not a number
-            values[i] = -v if parts[i][0].startswith(("(", "-")) or parts[i][0].endswith("-") else v
         if not (before or after or comma or decimal == "," or any(re.search(r"[\s'\u00a0]", p[2].strip()) for p in parts.values())):
             return
         self.values, self.is_number, self.written = values, True, (before, after, decimal)
-        self.foreign = sorted({x for u in other for x in u if x and x not in (before, after)})
         odd = [i for i in real if not np.isfinite(values[i])]
         self.strangers = [str(self.texts[i]) for i in sorted(odd, key=lambda i: -self.counts[i])]
 
     def _find_units(self, parts):
         """0.05 next to 5%, kg next to lb. Nobody can average that, and no code can guess what was meant."""
-        many, of = {}, {}
+        many, of, zeros = {}, {}, 0
         for i, (_, before, _, after, _) in parts.items():
+            if self.values[i] == 0:
+                zeros += int(self.counts[i])
+                continue
             unit = (before or "", ONE.sub("", (after or "").strip().rstrip(".").casefold()))
             many[unit] = many.get(unit, 0) + int(self.counts[i])
             if self.counts[i] > self.counts[of.get(unit, i)] or unit not in of:
@@ -314,7 +390,7 @@ class Column:
         money = any(before or after in MONEY for before, after in often)
         known = all(not after or after in UNITS or money and after in SIZES for _, after in often)
         clear = any(before or after and not (len(after) == 1 and after.isalpha()) for before, after in often)  # 38 S and 40 M are clothes
-        if known and clear and 2 <= len(often) <= 4 and sum(many[u] for u in often) >= 0.9 * self.filled and len(many) <= 8:
+        if known and clear and 2 <= len(often) <= 4 and sum(many[u] for u in often) >= 0.9 * (self.filled - zeros) and len(many) <= 8:
             self.units = [[str(self.texts[of[u]]), many[u]] for u in often]
 
     def _find_codes(self):
@@ -440,11 +516,32 @@ class Column:
         return np.append(h, np.uint64(0x9E3779B97F4A7C15))[self.codes]
 
 
+def _columns(frame, raw):
+    columns, seen = [], {}
+    for i, c in enumerate(frame.columns):
+        c = str(c)
+        seen[c] = seen.get(c, 0) + 1
+        columns.append(Column(c if seen[c] == 1 else f"{c} ({seen[c]})", frame.iloc[:, i], raw))
+    return columns
+
+
 class Sample:
     def __init__(
-        self, frame: pd.DataFrame, name="data", raw=False, path=None, reader=None, told=None, broken=0, sheets=1, inside=None, footer=0
+        self,
+        frame: pd.DataFrame,
+        name="data",
+        raw=False,
+        path=None,
+        reader=None,
+        told=None,
+        broken=0,
+        sheets=1,
+        inside=None,
+        footer=0,
+        short=None,
     ):
-        """reader, told: the function of pandas that reads this file properly, and what it has to be told. inside: which file of a zip."""
+        """reader, told: the function of pandas that reads this file properly, and what it has to be told. inside: which file of a zip.
+        short: {row: how many cells it has} for rows that end before the others."""
         if not len(frame.columns):
             raise ValueError(f"{name} has no columns")
         if not len(frame):
@@ -455,11 +552,11 @@ class Sample:
         self.broken, self.footer = broken, footer  # rows with too many cells and notes at the end, left out
         self.sheets = sheets  # an Excel file can hold several, the first one is looked at
         self.n = len(frame)
-        self.columns, seen = [], {}
-        for i, c in enumerate(frame.columns):
-            c = str(c)
-            seen[c] = seen.get(c, 0) + 1
-            self.columns.append(Column(c if seen[c] == 1 else f"{c} ({seen[c]})", frame.iloc[:, i], raw))
+        self.columns = _columns(frame, raw)
+        self.short = short or {}
+        self.shifted = shifted_rows(self)  # everything else is measured on the table as it was meant
+        if self.shifted:
+            self.columns = _columns(straighten(frame, self.columns, self.shifted), raw)
         self.by_name = {c.name: c for c in self.columns}
         given = list(frame.columns)
         self.names = None if given == list(self.by_name) else "text" if [str(c) for c in given] == list(self.by_name) else "new"

@@ -16,6 +16,7 @@ import warnings
 import zipfile
 import zlib
 from collections import Counter
+from contextlib import contextmanager
 from importlib import import_module
 from importlib.util import find_spec
 from pathlib import Path
@@ -43,6 +44,17 @@ def _number(text):
         return None
 
 
+@contextmanager
+def _long_cells():
+    """A cell may hold a whole book. The limit of the csv module is 131,072 letters, and it counts for the whole program."""
+    limit = csv.field_size_limit(2**31 - 1)
+    try:
+        yield
+    finally:
+        csv.field_size_limit(limit)
+
+
+@_long_cells()
 def _cells(text, sep, quote='"', most=80):
     """The first rows of a text, blank lines left out: [(how many lines are above it, its cells)]."""
     if sep == SPACES:
@@ -288,12 +300,26 @@ def encodings(raw: bytes):
 # ---------- reading ----------
 
 
-def _uneven(file, told):
-    """Some rows have more cells than there are columns. They are left out and counted, not cut to size."""
+def _lines(file, told):
     sep = told.get("sep", ",")
     lines = csv.reader(file, delimiter=" " if sep == SPACES else sep, quotechar=told.get("quotechar", '"'), skipinitialspace=sep == SPACES)
     for _ in range(told.get("skiprows", 0)):
         next(lines)
+    return lines
+
+
+@_long_cells()
+def _early_ends(file, told, n, width):
+    """{row: how many cells it has} for the few rows that have fewer cells than there are columns. Pandas fills them up and says nothing."""
+    cells = [len(row) for row in _lines(file, told) if row][told.get("header", 0) == 0 :]
+    short = {i: k for i, k in enumerate(cells) if k < width}
+    return short if len(cells) == n and len(short) <= max(3, 0.01 * n) else {}
+
+
+@_long_cells()
+def _uneven(file, told):
+    """Some rows have more cells than there are columns. They are left out and counted, not cut to size."""
+    lines = _lines(file, told)
     names, rows, broken = told.get("names"), [], 0
     if told.get("header", 0) == 0:
         first = next(lines)
@@ -325,9 +351,8 @@ def _footer(frame):
         k, notes = k + 1, notes + bool(row[0])
     if not notes or len(frame) - k < 5:
         return 0
-    return (
-        k if frame.iloc[: min(len(frame) - k, 1000), 0].astype(str).str.len().median() < 25 else 0
-    )  # where all texts are long, so is the last
+    first = frame.iloc[: min(len(frame) - k, 1000), 0].astype(str)
+    return k if first.str.len().median() < 25 else 0  # where all texts are long, so is the last
 
 
 def _read_text(file):
@@ -355,12 +380,16 @@ def _read_as(file, raw, enc, errors):
     head = raw.decode(enc, "ignore").removeprefix("\ufeff")
     told = _arff(file, head) or layout(head, file.name)
     told |= {k: v for k, v, usual in (("encoding", enc, "utf-8"), ("encoding_errors", errors, "strict")) if v != usual}
-    broken = 0
+    broken, short = 0, {}
     try:
         with warnings.catch_warnings():  # pandas cuts off cells for which there is no name, and only warns
             warnings.simplefilter("error" if _would_lose(head, told) else "ignore", pd.errors.ParserWarning)
             source = file.open() if file.inside else file.path
             frame = pd.read_csv(source, low_memory=False, dtype=str, keep_default_na=False, index_col=False, **told)
+        blank = (frame.iloc[:, -1] == "").sum()
+        if blank and (len(frame) <= 300_000 or blank <= 0.05 * len(frame)):  # counting takes a few seconds for a million rows
+            with file.open("rt", encoding=enc, errors=errors, newline="") as f:
+                short = _early_ends(f, told, *frame.shape)
     except (pd.errors.ParserError, pd.errors.ParserWarning):
         with file.open("rt", encoding=enc, errors=errors, newline="") as f:
             frame, broken = _uneven(f, told)
@@ -372,7 +401,16 @@ def _read_as(file, raw, enc, errors):
     if k := _footer(frame):
         frame, told["nrows"] = frame.iloc[: len(frame) - k], len(frame) - k
     return Sample(
-        frame, file.path.name, raw=True, path=file.path, reader="read_csv", told=told, broken=broken, inside=file.inside, footer=k
+        frame,
+        file.path.name,
+        raw=True,
+        path=file.path,
+        reader="read_csv",
+        told=told,
+        broken=broken,
+        inside=file.inside,
+        footer=k,
+        short={row: cells for row, cells in short.items() if row < len(frame)},
     )
 
 

@@ -11,11 +11,11 @@ from .dates import MONTHS
 from .letters import unbreak
 from .meaning import impossible_values, kind_of
 from .names import is_naming, is_time, words
-from .nodata import blank_rows, names_again, totals
+from .nodata import blank_rows, names_again, own_name, totals
 from .personal import EMAIL
 from .personal import kind_of as personal_kind
 from .rules import broken_rules
-from .sample import EXACT, Column, Sample
+from .sample import EXACT, Column, Sample, is_bare
 
 SEPARATORS = re.compile(r"(?<=\w)[\s_\-.]+(?=\w)")  # between two words only: "B-" is not "B"
 MOST = 20_000  # rows that are enough to compare columns with each other
@@ -30,8 +30,10 @@ def empty_cells(s: Sample):
 
 
 def emptiest_column(s):
-    found = sorted((c for c in s.columns if c.missing), key=lambda c: -c.missing)
-    return share(max(c.missing for c in s.columns), s.n), {"columns": [[c.name, share(c.missing, s.n)] for c in found]}
+    gone = int(blank_rows(s).sum())  # they say nothing about a single column
+    found = sorted((c for c in s.columns if c.missing > gone), key=lambda c: -c.missing)
+    part = lambda c: share(c.missing - gone, s.n - gone)
+    return max(map(part, found), default=0.0), {"columns": [[c.name, part(c)] for c in found]}
 
 
 def disguised_blanks(s):
@@ -44,7 +46,8 @@ def disguised_blanks(s):
             most = np.max(c.values[~c.disguised & np.isfinite(c.values)], initial=0)
             # 99999 next to 41310 may be the largest number that fits: "as much or more". 999 next to 87 is none, nor are 98 and 99
             codes = [i for i in marks if np.isfinite(c.values[i])]
-            limit = [str(c.text(i)) for i in codes if 9 < c.values[i] == 10 ** len(f"{most:.0f}") - 1 and len(codes) == 1]
+            alone = len(codes) == 1 and not is_time(c.name)  # but there is no day 99
+            limit = [str(c.text(i)) for i in codes if alone and 9 < c.values[i] == 10 ** len(f"{most:.0f}") - 1]
             found.append([c.name, str(c.text(marks[0])), k, [str(c.text(i)) for i in marks], bool(polluted), limit])
     found.sort(key=lambda f: -f[2])
     return share(sum(f[2] for f in found), s.n * len(s.columns)), {"columns": found}
@@ -227,7 +230,7 @@ def twin_columns(s):
             if a:
                 join(a, b, True)
 
-    numbers = [c for c in cols if c.is_number and c.distinct > 10 and not c.is_label][:400]
+    numbers = [c for c in cols if c.is_number and c.distinct > 10 and not c.is_label and not is_time(c.name)][:400]  # what grows is no year
     if len(numbers) > 1:
         ranks = np.array([pd.Series(c.numbers()[pick]).rank().to_numpy() for c in numbers])
         there = np.isfinite(ranks)
@@ -264,18 +267,26 @@ def twin_columns(s):
 
 
 def mixed_columns(s):
-    found, again = [], int(names_again(s).sum())
-    if again:
-        here = next(c.name for c in s.columns if c.texts is not None and pd.Index(c.texts).isin([c.name, c.name.strip()]).any())
-        found.append([here, "header", [], again])
+    found, names, groups = [], names_again(s), {}
+    for row, first, by in s.shifted:
+        groups.setdefault((first, by), []).append(row)
+    found += [[s.columns[first].name, "shifted", rows[:10], len(rows), by] for (first, by), rows in groups.items()]
+    if short := [r for r in s.short if r not in {row for row, _, _ in s.shifted}]:
+        found.append([s.columns[-1].name, "short", short[:10], len(short), s.short[short[0]], len(s.columns)])
+    if again := int(names.sum()):  # the column that tells these rows from all others, for the repair
+        here = min((c for c in s.columns if c.texts is not None), key=lambda c: (own_name(c) != names).sum())
+        found.append([here.name, "header", [], again])
     for c in s.columns:
-        if c.strangers:
-            odd = [t for t in c.strangers if not again or t.strip() != c.name.strip()]
-            found.append([c.name, "strangers" if odd else "number", odd[:3], len(odd)])
-    for c in s.columns:
+        odd = [t for t in c.strangers if not again or t.strip() != c.name.strip()]
+        few = []
         if c.written:  # the most common text that shows why pandas sees no number
-            plain = np.array([str(t).strip().lstrip("-").replace(".", "", 1).isdigit() for t in c.texts])
-            found.append([c.name, "written", [str(c.texts[np.argmax(np.where(c.disguised | plain, 0, c.counts))])], list(c.written)])
+            marked = np.where(np.isfinite(c.values) & ~c.disguised & ~is_bare(c.texts), c.counts, 0)
+            few = [str(c.texts[marked.argmax()])]
+            if marked.sum() >= 0.5 * c.filled:
+                found.append([c.name, "written", few, list(c.written)])
+                few = []
+        if c.strangers or few:
+            found.append([c.name, "strangers" if odd or few else "number", (odd[: 3 - len(few)] + few), len(odd) + len(few)])
     found += [[c.name, "units", [u for u, _ in c.units], [k for _, k in c.units]] for c in s.columns if c.units]
     return len({f[0] for f in found}), {"columns": found}
 
@@ -303,6 +314,8 @@ def spelling_variants(s):
         slips = {t: typos[k] for k, g in groups.items() if k in typos for _, t in g}
         change |= slips
         change |= {t: groups[long][0][1] for k, long in (_initials(groups) | _short(groups)).items() for _, t in groups[k]}
+        for t in _two_things(s, c, change) if change else ():
+            del change[t]
         if change:
             counts = dict(zip(c.texts, c.counts))
             order = sorted(change, key=lambda t: -counts[t])
@@ -316,6 +329,31 @@ def spelling_variants(s):
             )
     found.sort(key=lambda f: -f[2])
     return len(found), {"columns": found}
+
+
+def _two_things(s, c, change):
+    """George Town and Georgetown are two cities when the countries differ, and a TC and a tC two cars. So another column is asked, one
+    that follows from this one for nearly all of its values. Capitals and spaces in longer names need no such question."""
+    place, two = {t: i for i, t in enumerate(c.texts)}, set()
+    alike = lambda t: " ".join(t.split()).casefold()
+    change = {t: best for t, best in change.items() if alike(t) != alike(best) or len(best) <= 3}
+    for o in s.columns if change else ():
+        if o is c or o.texts is None or o.is_number or not 5 <= o.distinct <= 0.5 * c.distinct:
+            continue
+        both = (c.codes >= 0) & (o.codes >= 0)
+        pairs, k = np.unique(c.codes[both].astype(np.int64) * o.distinct + o.codes[both], return_counts=True)
+        of, there, rows = pairs // o.distinct, pairs % o.distinct, np.bincount(c.codes[both], minlength=c.distinct)
+        order = np.lexsort((k, of))  # the most common one of each comes last
+        most, main = np.zeros(c.distinct, int), np.full(c.distinct, -1)
+        most[of[order]], main[of[order]] = k[order], there[order]
+        several = rows >= 3
+        if several.sum() < 10 or most[several].sum() < 0.95 * rows[several].sum():
+            continue
+        for t, best in change.items():
+            a, b = main[place[t]], main[place[best]]
+            if a >= 0 and b >= 0 and alike(o.texts[a]) != alike(o.texts[b]):
+                two.add(t)
+    return two
 
 
 def _tight(known):
@@ -529,7 +567,14 @@ def _tail(v, k, most):
 
     In a natural tail the steps between the largest values, each times its rank, are alike on average, whether the tail
     is short (on the plain scale) or long as with incomes and town sizes (on the scale of ratios). A gap counts when it
-    is far too wide for that on both scales, and wide against the column as a whole."""
+    is far too wide for that on both scales, and wide against the column as a whole. Where most apps cost nothing, the prices of the
+    others are compared with each other."""
+    paid = v != 0
+    if k[paid].sum() < 0.5 * k.sum():
+        if v[-1] == 0 or k[paid].sum() < 30 or paid.sum() < 12:
+            return 0
+        v, k = v[paid], k[paid]
+        most = max(3, int(0.025 * k.sum()))
     n = int(k.sum())
     cum = np.cumsum(k)
     wide = v[min(np.searchsorted(cum, 0.95 * n), len(v) - 1)] - v[np.searchsorted(cum, 0.05 * n)]
@@ -681,9 +726,11 @@ def capped_values(s):
     """House prices of exactly 500,001, a thousand times. Whatever was above the limit was written down as the limit."""
     found = []
     for c in s.columns:
-        if not c.is_number or c.is_label or c.distinct < 40 or c.is_whole and (is_naming(c.name) or is_time(c.name)):
+        if not c.is_number or c.is_label or c.is_whole and (is_naming(c.name) or is_time(c.name)):
             continue  # every country starts in 1700: that is where the records begin
         ok = np.isfinite(c.values) & ~c.disguised
+        if ok.sum() < 40:
+            continue
         order = np.argsort(c.values[ok])
         v, k = c.values[ok][order], c.counts[ok][order]
         n = k.sum()
