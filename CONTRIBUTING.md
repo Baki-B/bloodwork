@@ -19,10 +19,10 @@ The page in the browser holds a copy of the package. After a change in `src/bloo
 
 | | |
 |---|---|
-| `files.py`, `letters.py` | find the table in a file, and undo letters that were read with the wrong alphabet |
-| `sample.py`, `dates.py` | what every column holds |
+| `files.py`, `letters.py`, `shifted.py` | find the table in a file, undo letters that were read with the wrong alphabet, and put shifted rows straight |
+| `sample.py`, `dates.py`, `nodata.py` | what every column holds, and which rows and cells are no data |
 | `table.py`, `answer.py`, `pair.py` | the tests on the table, on the answer column and on two files |
-| `meaning.py`, `rules.py` | what a column means, and which rules a table keeps by itself |
+| `names.py`, `meaning.py`, `rules.py`, `personal.py` | what the name of a column says, what the column means, which rules a table keeps by itself, and what identifies a person |
 | `forest.py` | the small model that takes the exams |
 | `suspect.py`, `judge.json` | when there are too many odd answers |
 | `judge.py`, `reference.json` | what is normal, and when a result is flagged |

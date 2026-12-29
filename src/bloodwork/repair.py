@@ -132,7 +132,7 @@ def _respell(name, changes, short):
 def code(r, sample, target=None, gone=None, converted=False, short=()):
     """gone: columns that an earlier step already drops, so that all steps can be run one after the other.
     converted: an earlier step already turned "$0" into 0.
-    short: how many lines of a long list are enough, and what to say about the others."""
+    short: how many lines are enough for a long list, and what to say about the others."""
     gone = set() if gone is None else gone
     d, t = r.details, r.test
     column = sample.by_name
@@ -268,6 +268,7 @@ def code(r, sample, target=None, gone=None, converted=False, short=()):
                 out.append(f"{x} = {x}.mask({x} > pd.Timestamp.now(), {x} - pd.DateOffset(years=100))")
         return "\n".join(out)
     if t == "spelling_variants":
+        short = (max(3, short[0] // len(d["columns"])), short[1]) if short else ()
         return "\n".join(_respell(name, changes, short) for name, changes, *_ in d["columns"])
     if t == "broken_letters":
         few = [_respell(f[0], list(f[4].items()), short) for f in d["columns"] if f[4]]

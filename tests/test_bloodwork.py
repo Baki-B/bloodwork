@@ -2549,3 +2549,16 @@ def test_an_answer_that_says_unknown(tmp_path):
     d = pd.DataFrame({"age": range(200), "class": ["a", "b", "c", "b"] * 49 + [None, "unknown", "unknown", "?"]})
     assert check(d, "class")["unanswered_rows"].details["rows"] == 4
     assert set(run_step(d, "unanswered_rows", tmp_path, "class")["class"]) == {"a", "b", "c"}
+
+
+def test_columns_that_share_their_words_share_their_spelling(tmp_path):
+    d = pd.DataFrame({"first": ["DUI - Enhanced"] * 20 + ["DUI- Enhanced"] * 3 + ["Battery", "Theft"] * 11 + ["Arson"], "k": range(46)})
+    d["second"] = (["DUI- Enhanced"] * 4 + ["DUI - Enhanced"] * 2 + ["Battery", "Theft"] * 20)[:46]
+    d["sex"], d["unit"] = (["M", "F"] * 20 + ["m"] * 6), ["m", "cm"] * 23
+    after = run_step(d, "spelling_variants", tmp_path)
+    assert set(after["first"]) == {"DUI - Enhanced", "Battery", "Theft", "Arson"} and set(after["second"]) == {
+        "DUI - Enhanced",
+        "Battery",
+        "Theft",
+    }
+    assert set(after["sex"]) == {"M", "F"} and set(after["unit"]) == {"m", "cm"}

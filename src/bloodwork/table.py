@@ -319,7 +319,8 @@ def spelling_variants(s):
             key,
             g,
         ) in groups.items():  # the most common one, without spaces that nobody sees. Of two equals the one that looks like the others
-            first = max((total[t], not HUMP.search(t), styles[_style(t)], t) for _, t in g)[-1]
+            often = lambda k, t: total[t] if len(t) > 3 else k  # an m may be a man here and a metre there
+            first = max((often(k, t), not HUMP.search(t), styles[_style(t)], t) for k, t in g)[-1]
             best[key] = _tidy(first) if len(g) > 1 else first
             change |= {t: best[key] for _, t in g if t != best[key]}
         typos = _typos({key: (sum(k for k, _ in g), best[key]) for key, g in groups.items()})
