@@ -899,7 +899,7 @@ def _tell(r, lang, target):
         a, b = (d["met"], d["new"]) if t == "shared_groups" else (d["mixed"], d["later"])
         return say[t].format(pct=p(r.value), c=d["column"], a=whole(a), b=whole(b))
     if t == "answer_leak":
-        f, late, names = d["strong"], d["late"], lambda xs: some(xs).replace("; ", ", ")
+        f, late, names = d["strong"], d["late"], lambda xs: some(xs).replace("; ", ", ").replace(", ve ", " ve ")
         out = [say["leak_all" if r.value >= 0.995 else "leak_one"].format(c=f[0], pct=p(r.value))] if len(f) == 1 else []
         out += [say["leak_more"].format(list=", ".join(f))] if len(f) > 1 else []
         out += [say["leak_blank"]] if d["blank"] else []
@@ -916,7 +916,9 @@ def _tell(r, lang, target):
             return say["formula"].format(v=formula(d, target, lang)) + exam()
         if d["how"] == "any":
             return (
-                say["any_of"].format(v=q(d["answer"]), list=some(d["columns"]).replace("; ", ", "), nearly=say["nearly"][d["exact"]])
+                say["any_of"].format(
+                    v=q(d["answer"]), list=some(d["columns"]).replace("; ", ", ").replace(", ve ", " ve "), nearly=say["nearly"][d["exact"]]
+                )
                 + exam()
             )
         return say["together"].format(a=d["columns"][0], b=d["columns"][1]) + exam()

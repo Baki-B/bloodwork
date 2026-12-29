@@ -45,6 +45,7 @@ Fewer false alarms
 - Month `01` is no code that loses its zero, and neither is a single `01` that somebody typed among many `1`.
 - No question about zeros where the next values follow closely, such as years of school.
 - George Town and Georgetown are two cities, and a TC and a tC two cars, when another column says so.
+- The versions `1.0-1` and `1.0.1` are two versions, and 1.5 cl is neither 15 cl nor 1-5 cl. In 0.3.0 the repair would have made one of them.
 - Where most apps are free, a price is only compared with the other prices.
 - Day 99 of a month is a blank, and no sign for “as much or more”. A year is no twin of the national product.
 - When the answers of a table depend on sentences, a low score of the test model is no verdict: it cannot read.

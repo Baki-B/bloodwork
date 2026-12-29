@@ -1793,6 +1793,14 @@ def test_some_numbers_are_written_in_another_way(tmp_path, monkeypatch, name):
     np.testing.assert_allclose(space["df"][name].to_numpy(float), v)
 
 
+def test_numbers_and_texts_side_by_side_in_one_column():
+    d = pd.DataFrame({"price": [*range(1, 200), "$5", "1,250", None, "free", 7.5], "k": range(204)})
+    r = check(d)
+    space = {"df": d.copy(), "pd": pd}
+    exec(code(r["mixed_columns"], r.sample), space)
+    assert space["df"]["price"].sum() == sum(range(200)) + 5 + 1250 + 7.5 == np.nansum(r.sample.by_name["price"].numbers())
+
+
 def test_a_number_that_another_sign_would_change():
     whole, part = [str(x) for x in range(1, 400)], [f"0.{x}" for x in range(100, 500)]
     for texts, odd in (
@@ -1815,6 +1823,29 @@ def test_a_line_that_only_counts_the_columns(tmp_path):
     d.to_csv(tmp_path / "medals.csv", index=False)
     s = check(tmp_path / "medals.csv").sample
     assert [c.name for c in s.columns] == ["Unnamed: 0", "gold", "silver", "total"] and s.n == 40 and s.told["skiprows"] == 1
+
+
+def test_a_point_between_two_digits_says_something():
+    drinks = (
+        ["1.5 cl"] * 60
+        + ["15 cl"] * 2
+        + ["1-5 cl"] * 2
+        + ["4 cl"] * 40
+        + ["E-82 E2"] * 40
+        + ["E82 E2"] * 2
+        + ["1 000 g"] * 9
+        + ["1  000 g"]
+    )
+    found = check(pd.DataFrame({"size": drinks, "k": range(len(drinks))}))["spelling_variants"].details["columns"][0][1]
+    assert {tuple(x[:2]) for x in found} == {("E82 E2", "E-82 E2"), ("1  000 g", "1 000 g")}
+
+
+def test_versions_and_ranges():
+    versions = ["1.0-1"] * 30 + ["1.0.1"] * 20 + ["1.0_1"] * 3 + ["2.1"] * 40
+    assert not check(pd.DataFrame({"version": versions, "k": range(93)}))["spelling_variants"].level
+    heights = ["1800-2000"] * 30 + ["1800 - 2000"] * 9 + ["1800–2000"] * 2 + ["1400-1900 m"] * 40 + ["1400- 1900 m"] * 3
+    found = check(pd.DataFrame({"altitude": heights, "k": range(84)}))["spelling_variants"].details["columns"][0][1]
+    assert {x[0]: x[1] for x in found} == {"1800 - 2000": "1800-2000", "1800–2000": "1800-2000", "1400- 1900 m": "1400-1900 m"}
 
 
 def test_a_letter_that_is_missing_four_times():

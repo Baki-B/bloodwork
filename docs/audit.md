@@ -11,33 +11,34 @@ runs in which a test that has nothing to do with the fault raised a flag it had 
 
 ### In a table and its columns
 
-6,307 runs in 150 tables: **98% found**. The rules were written while looking at other tables. These were drawn afterwards,
+6,223 runs in 150 tables: **98% found**. The rules were written while looking at other tables. These were drawn afterwards,
 93 of them for the first time. The claims about impossible values and broken rules are the exception: they were read for all public tables while the
-rules were written.
+rules were written. Ids and years are left out where a measurement is damaged: nobody can say that the id 101,000 is a slipped
+decimal point.
 
 | Fault | Found | Unrelated flags |
 |---|---|---|
-| A column left mostly blank | 60% blank: 100%; 95% blank: 100% | 5% |
-| `?`, `n.a.` or `unknown` among numbers | 1 row: 100%; 1% of rows: 100%; 10% of rows: 100% | 2% |
+| A column left mostly blank | 60% blank: 100%; 95% blank: 100% | 6% |
+| `?`, `n.a.` or `unknown` among numbers | 1 row: 100%; 1% of rows: 100%; 10% of rows: 100% | 1% |
 | The same marks among words | 1 row: 100%; 1% of rows: 100%; 10% of rows: 100% | 2% |
-| 999 or -999 for "not measured" | 1 row: 95%; 2 rows: 100%; 1% of rows: 98%; 10% of rows: 99% | 3% |
-| 0 for "not measured" | 2 rows: 100%; 1% of rows: 89%; 10% of rows: 99% | 13% |
+| 999 or -999 for "not measured" | 1 row: 94%; 2 rows: 100%; 1% of rows: 98%; 10% of rows: 99% | 3% |
+| 0 for "not measured" | 2 rows: 100%; 1% of rows: 89%; 10% of rows: 98% | 13% |
 | 1900-01-01 or 9999-12-31 for "no date" | 3 rows: 100%; 5% of rows: 100% | 0% |
-| Copied rows | 1% of rows: 95%; 5% of rows: 93%; 20% of rows: 94% | 8% |
-| A number 100 times too big | 1 row: 93%; 3 rows: 93%; 2% of rows: 94% | 0% |
-| A column that never changes | 100% | 0% |
-| A text column again as codes | 99% | 7% |
-| A number again in another unit | 95% | 4% |
-| A number again, rounded | 98% | 5% |
-| A copy of a column with a few differences | 1 row: 99%; 1% of rows: 93% | 4% |
-| `about 12` or `12 kg` among numbers | 1 row: 100%; 5% of rows: 100% | 3% |
+| Copied rows | 1% of rows: 95%; 5% of rows: 93%; 20% of rows: 94% | 6% |
+| A number 100 times too big | 1 row: 99%; 3 rows: 100%; 2% of rows: 98% | 0% |
+| A column that never changes | 100% | 1% |
+| A text column again as codes | 98% | 7% |
+| A number again in another unit | 94% | 5% |
+| A number again, rounded | 97% | 5% |
+| A copy of a column with a few differences | 1 row: 99%; 1% of rows: 93% | 5% |
+| `about 12` or `12 kg` among numbers | 1 row: 99%; 5% of rows: 100% | 2% |
 | A whole column written like `$1,200`, `45%` or `3,14` | 96% | 0% |
-| Capitals or spaces that differ | 1 row: 99%; 1% of rows: 100%; 10% of rows: 100% | 1% |
+| Capitals or spaces that differ | 1 row: 99%; 1% of rows: 100%; 10% of rows: 100% | 0% |
 | Two letters swapped | 1 row: 95%; 2% of rows: 97% | 2% |
-| Letters read with the wrong alphabet | 1 row: 100%; 5% of rows: 100% | 5% |
-| Codes with leading zeros | 100% | 0% |
+| Letters read with the wrong alphabet | 1 row: 100%; 5% of rows: 100% | 4% |
+| Codes with leading zeros | 100% | 1% |
 | Dates written in two ways | 3 rows: 100%; 20% of rows: 100% | 0% |
-| Values cut off at a limit | 3% cut off: 93%; 10% cut off: 96% | 3% |
+| Values cut off at a limit | 3% cut off: 95%; 10% cut off: 95% | 2% |
 | A column of e-mail addresses | 100% | 1% |
 | An e-mail address inside a text | 1 row: 100%; 5% of rows: 100% | 5% |
 | Credit card numbers | 100% | 0% |
@@ -45,7 +46,11 @@ rules were written.
 | Start and end the wrong way round | 1 row: 100%; 1% of rows: 100% | 1% |
 | A total that is not the sum of its parts | 1 row: 99%; 1% of rows: 99% | 2% |
 | A sum of money that is not pieces times price | 1 row: 97%; 1% of rows: 99% | 1% |
-| A city in the wrong region | 1 row: 95%; 1% of rows: 95% | 3% |
+| A city in the wrong region | 1 row: 95%; 1% of rows: 95% | 5% |
+
+One more fault needs a file of its own kind ([run_shifted.py](../audit/run_shifted.py)): in 411 rows of 137 tables one cell was taken out, so
+that all that follows stands one column too far left. All of these rows are noticed, because they have a cell less than the others. For 125
+of them the report also says where the cell is missing, and it is right for 123. No untouched table is said to have such a row.
 
 ### In the answer column
 
@@ -99,12 +104,12 @@ is repeated until every family had its turn. A table counts as found when it is 
 
 | Wrong answers | Benchmark tables | Other public tables |
 |---|---|---|
-| none: false alarms | 11% | 6% |
-| 2% of the rows have any other answer | 47% | 39% |
-| 5% | 60% | 54% |
-| 10% | 62% | 60% |
-| 5% have the answer that looks most like the right one | 58% | 50% |
-| 5%, always one answer in place of one other | 32% | 20% |
+| none: false alarms | 8% | 2% |
+| 2% of the rows have any other answer | 35% | 33% |
+| 5% | 45% | 46% |
+| 10% | 51% | 47% |
+| 5% have the answer that looks most like the right one | 42% | 40% |
+| 5%, always one answer in place of one other | 20% | 14% |
 | **Numbers:** none, false alarms | 0% | 10% |
 | 2%, 5%, 10% of the rows have the number of another row | 25%, 67%, 62% | 43%, 63%, 74% |
 | 2%, 5% have a slipped decimal point | 38%, 67% | 57%, 69% |
@@ -113,9 +118,12 @@ What decides is how well the other columns explain the answer. With 5% wrong ans
 
 | Points | under 50 | 50 to 60 | 60 to 70 | 70 to 80 | 80 to 90 | over 90 |
 |---|---|---|---|---|---|---|
-| Found | 21% | 34% | 55% | 65% | 84% | 98% |
+| Found | 10% | 19% | 32% | 58% | 84% | 97% |
 
-Of the rows pointed at in a flagged table, 74% are wrong when 2% of all answers are, 83% at 5% and 89% at 10%. They are 58% to 74% of all wrong ones.
+That is why the judge is careful where the model knows little: unusual rows look like wrong answers there. Version 0.3 was less careful. It
+found 60% of the benchmark tables with 5% wrong answers, and raised a false alarm in 11% of the untouched ones and on the Titanic of Kaggle.
+
+Of the rows pointed at in a flagged table, 77% are wrong when 2% of all answers are, 84% at 5% and 90% at 10%. They are 71% to 85% of all wrong ones.
 
 A second look at 42 tables that neither this version nor the one before had seen, because they are too large or too wide for the
 lessons, or come from elsewhere ([run_unseen.py](../audit/run_unseen.py)):
@@ -123,26 +131,28 @@ lessons, or come from elsewhere ([run_unseen.py](../audit/run_unseen.py)):
 | Wrong answers | Before | Now |
 |---|---|---|
 | none: false alarms, 25 tables | 4% | 0% |
-| 2% of the rows have any other answer | 27% | 37% |
-| 5% of the rows have any other answer | 25% | 53% |
-| 10% of the rows have any other answer | 29% | 53% |
+| 2% of the rows have any other answer | 27% | 33% |
+| 5% of the rows have any other answer | 25% | 47% |
+| 10% of the rows have any other answer | 29% | 48% |
 | **Numbers:** none, false alarms, 17 tables | not tested | 6% |
-| 2% have the number of another row | not tested | 53% |
+| 2% have the number of another row | not tested | 51% |
 | 5% have the number of another row | not tested | 76% |
 | 10% have the number of another row | not tested | 92% |
 | 2% have a slipped decimal point | not tested | 73% |
 | 5% have a slipped decimal point | not tested | 76% |
 
-“Before” is version 0.2, which was never published. It had fixed limits instead of a judge, and did not look at numbers.
+“Before” is version 0.2, which was never published. It had fixed limits instead of a judge, and did not look at numbers. In the 14 tables where
+the test model scores 70 points or more, 76% are flagged with 5% wrong answers, and of the rows pointed at in all flagged tables 97% are wrong.
 
-## What the columns mean, in 3,210 public tables
+## What the columns mean, in 3,087 public tables
 
 Nobody damaged these tables. Every claim that rests on a meaning was read by hand.
 
-- **Impossible values: 10 tables, nine claims right.** Among them an age of 5,555, a garage built in 2207, a latitude of 99.999999, a
-  longitude of 354 and a peak first climbed in the year 201. The tenth is wrong: losses of electricity in percent of a country's own
-  production are above 100 in Benin, Togo and Luxembourg, which import most of theirs.
-- **Rules.** One table in four keeps at least one rule in every row. In 114 of the 3,210 tables, 4 of 100, a few rows break one. Most of these
+- **Impossible values: 14 tables, twelve claims right.** Among them an age of 5,555, a garage built in 2207, a latitude of 99.999999, a
+  rocket launched in 2918 and a peak first climbed in the year 201. Two are wrong. Losses of electricity in percent of a country's own
+  production are above 100 in Benin, Togo and Luxembourg, which import most of theirs. And in a table of time zones a clock change is
+  planned for December 2029.
+- **Rules.** One table in four keeps at least one rule in every row. In 112 of the 3,087 tables, 4 of 100, a few rows break one. Most of these
   rows are real errors: a poll that ended 30 days before it began, “Januray” 56 times beside month 1, the names of athletes
   in the column of countries, 45 where the parts make 18, a judge who retired ten years before the appointment, palm fruits whose
   shortest length is above the longest. The others are real exceptions: there is a Kansas City in Kansas too.
@@ -169,11 +179,19 @@ Nobody damaged these tables. Every claim that rests on a meaning was read by han
 
 ## Known flaws of famous datasets
 
-66 flaws of 33 datasets that are documented or were confirmed by counting: the zeros in the Pima diabetes data, the question
+127 flaws of 60 datasets that are documented or were confirmed by counting: the zeros in the Pima diabetes data, the question
 marks in Adult, the prices cut off in the Boston and California housing data, the lifeboat numbers of the Titanic, Jabba's
-weight in Star Wars, the garage of 2207 in the Ames houses. **64 are found.** Missed are two abalone shells with a height of 0, because other heights start at 0.01,
-and a plot of 433,014 square metres in Melbourne, because other plots are very large too. The rules were tuned while looking
-at this list, so it is a check and not a proof. The whole list is in [run_famous.py](../audit/run_famous.py).
+weight in Star Wars, the garage of 2207 in the Ames houses, the shifted row of the Google Play apps, the baseball salaries that
+Hoaglin and Velleman corrected in 1995. **121 are found.** These six are missed:
+
+- two abalone shells with a height of 0, because other heights start at 0.01,
+- a plot of 433,014 square metres in Melbourne, because other plots are very large too,
+- two of the six baseball players with a wrong salary or career, who do not stand out,
+- a college where 103 of 100 teachers have a PhD, because nothing says that the column is a percentage,
+- 715 repeated cars, because two cars of one model look alike by nature.
+
+The rules were tuned while looking at this list, so it is a check and not a proof. The whole list is in
+[run_famous.py](../audit/run_famous.py).
 
 ## The repair code
 
@@ -254,6 +272,7 @@ python audit/run_faults.py faults.json plain seed=2027    # 3 minutes
 python audit/run_faults.py answers.json answer pair       # 30 minutes
 python audit/run_unseen.py unseen.json                    # 6 minutes
 python audit/run_repairs.py repairs.json                  # 5 minutes
+python audit/run_shifted.py                               # 2 minutes
 python audit/run_famous.py                                # needs the files named at its top
 python audit/run_forest.py                                # needs scikit-learn
 ```

@@ -218,7 +218,8 @@ def code(r, sample, target=None, gone=None, converted=False):
             if odd:  # "1 hr 34 min" among minutes holds two numbers and would become 134, and 12 lbs among kilograms would become 12
                 signs = [f"(?:{re.escape(u)})?{s}" if u else "" for u, s in ((before, ""), (after, r"s?\.?"))]
                 alike = r"(?i)[\s(-]*" + signs[0] + r"[\s-]*\d[\d.,'\s]*" + signs[1] + r"[\s)]*"
-                x += f".where({x}.str.fullmatch({alike!r}))"
+                alike = repr(alike) if '"' in alike else f'r"{alike}"'  # the signs are known units or plain words
+                x += f".where({x}.str.fullmatch({alike}))"
             x += ".str.replace(r'^\\s*\\((.*)\\)', r'-\\1', regex=True)" if brackets else ""
             for unit in (before, after):
                 x += f".str.replace({unit!r}, '', case=False, regex=False)" if "." in unit or "," in unit else ""

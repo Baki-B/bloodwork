@@ -17,7 +17,9 @@ from .personal import kind_of as personal_kind
 from .rules import broken_rules
 from .sample import EXACT, Column, Sample, is_bare
 
-SEPARATORS = re.compile(r"(?<=\w)[\s_\-.]+(?=\w)")  # between two words only: "B-" is not "B"
+# between two words only: "B-" is not "B". And between two digits a point or a hyphen says something: 1.5 is not 1-5
+SEPARATORS = re.compile(r"(?<=[^\W\d])[\s_\-.]+(?=\w)|(?<=\d)[\s_\-.]+(?=[^\W\d])|(?<=\d)\s+(?=\d)")
+RANGE = re.compile(r"(?<=\d)\s*[-–]\s*(?=\d)")  # 1800 - 2000 is 1800-2000
 MOST = 20_000  # rows that are enough to compare columns with each other
 
 
@@ -301,7 +303,7 @@ def spelling_variants(s):
         exact = {"unit", "units", "uom", "symbol", "einheit", "birim"} & set(words(c.name))  # S and s are siemens and seconds
         for i, (t, k) in enumerate(zip(c.texts, c.counts)):
             if not c.disguised[i]:
-                key = SEPARATORS.sub(" ", t.strip()).rstrip(".")
+                key = SEPARATORS.sub(" ", RANGE.sub("-", t.strip())).rstrip(".")
                 groups.setdefault(key if exact else key.casefold(), []).append((int(k), t))
         for keys in _tight(groups if not exact else ()):  # Crypto Currency and CryptoCurrency
             first = max(keys, key=lambda key: sum(n for n, _ in groups[key]))
@@ -419,7 +421,8 @@ def _typos(groups):
 
 def _slip(a, b):
     """How two texts differ, when it is in one word only, and how long that word is."""
-    if a[1::2] and "".join(a).replace(" ", "") == "".join(b).replace(" ", ""):
+    tight = lambda parts: re.sub(r"(?<!\d) | (?!\d)", "", "".join(parts))
+    if a[1::2] and tight(a) == tight(b):
         return "swapped", len("".join(a))  # a space is missing
     if len(a) != len(b) or a[::2] != b[::2]:
         return None, 0
