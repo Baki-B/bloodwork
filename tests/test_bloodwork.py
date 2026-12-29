@@ -1702,6 +1702,19 @@ def test_grades_are_a_number_and_a_year_is_no_date_of_sale():
     assert check(car, "price")["time_order"].level == 2
 
 
+def test_headings_that_come_again_among_words():
+    d = pd.DataFrame(
+        {"town": ["Rome", "Oslo"] * 60, "colour": ["red", "blue", "green"] * 40, "size": range(120), "odd": ["1", "x", "3"] * 40}
+    ).astype(str)
+    d.loc[[40, 80]] = [list(d.columns)] * 2
+    report = check(d)
+    assert "2 rows hold the names of the columns once more." in " ".join(report.text().split())
+    words_only = check(d[["town", "colour"]])
+    assert (
+        "2 rows hold the names of the columns once more." in " ".join(words_only.text().split()) and not words_only["duplicate_rows"].level
+    )
+
+
 def test_codes_for_blanks_with_a_decimal_point():
     r = np.random.default_rng(0)
     d = pd.DataFrame(

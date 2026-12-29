@@ -264,9 +264,10 @@ def twin_columns(s):
 
 
 def mixed_columns(s):
-    found, again = [], int(names_again(s).sum()) if any(c.strangers for c in s.columns) else 0
+    found, again = [], int(names_again(s).sum())
     if again:
-        found.append([next(c.name for c in s.columns if c.name.strip() in c.strangers), "header", [], again])
+        here = next(c.name for c in s.columns if c.texts is not None and pd.Index(c.texts).isin([c.name, c.name.strip()]).any())
+        found.append([here, "header", [], again])
     for c in s.columns:
         if c.strangers:
             odd = [t for t in c.strangers if not again or t.strip() != c.name.strip()]

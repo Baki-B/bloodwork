@@ -323,8 +323,11 @@ def _footer(frame):
         if len(row) < 2 or any(row[1:]) or row[0] and not NOTE.match(row[0]) and len(row[0]) < 40:
             break
         k, notes = k + 1, notes + bool(row[0])
-    above = frame.iloc[: len(frame) - k, 0].astype(str).str.len()
-    return k if notes and len(above) >= 5 and above.median() < 25 else 0
+    if not notes or len(frame) - k < 5:
+        return 0
+    return (
+        k if frame.iloc[: min(len(frame) - k, 1000), 0].astype(str).str.len().median() < 25 else 0
+    )  # where all texts are long, so is the last
 
 
 def _read_text(file):
