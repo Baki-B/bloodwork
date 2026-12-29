@@ -169,7 +169,7 @@ UI = {
         "script": "{name} için bloodwork yazdı. Çalıştırmadan önce oku: her adımın ne işe yaradığı üstünde yazıyor.",
         "training": "Model eğitip sınarken:",
         "look": "Karar vermeden önce bunlara bak:",
-        "short": "ve {n} tane daha, hepsi onarım kodu dosyasında",
+        "short": "ve {n} tane daha, hepsi düzeltme kodunda",
         "blind": "deneme modeli bunu söyleyecek kadar bilmiyor",
         "dim": "deneme modelinin bilgisi bunların çoğunu görmeye yetmez",
         "read": "Sütunlar nasıl anlaşıldı",

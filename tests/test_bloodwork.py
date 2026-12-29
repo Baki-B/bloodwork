@@ -2562,3 +2562,11 @@ def test_columns_that_share_their_words_share_their_spelling(tmp_path):
         "Theft",
     }
     assert set(after["sex"]) == {"M", "F"} and set(after["unit"]) == {"m", "cm"}
+
+
+def test_a_report_has_no_room_for_all_of_forty_columns():
+    d = pd.DataFrame({f"c{i}": [1] * 60 for i in range(40)} | {"x": range(60)})
+    report = check(d)
+    (lines,) = [lines for r, _, _, lines in report._steps() if r.test == "constant_columns"]
+    assert "'c11'" in lines and "'c12'" not in lines and "and 28 more" in lines
+    assert all(f"'c{i}'" in report.script() for i in range(40))

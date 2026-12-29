@@ -54,11 +54,19 @@ def _as_numbers(c):
     return bool(c.is_number and not c.written and not c.strangers and np.isfinite(c.values[c.disguised]).all())
 
 
-def _each(columns, line, name="df"):
+def _each(columns, line, short=()):
     """One line for one column, a loop for several."""
     if len(columns) == 1:
-        return line.replace("COLUMN", f"{name}[{columns[0]!r}]")
-    return f"for c in {columns!r}:\n    " + line.replace("COLUMN", f"{name}[c]")
+        return line.replace("COLUMN", f"df[{columns[0]!r}]")
+    names, more = _listed(columns, short)
+    return f"for c in {names}:{more}\n    " + line.replace("COLUMN", "df[c]")
+
+
+def _listed(names, short):
+    """A list of columns, and a comment when a report has no room for all of them."""
+    if short and len(names) > short[0] + 3:
+        return repr(names[: short[0]]), f"  # {short[1].format(n=len(names) - short[0])}"
+    return repr(names), ""
 
 
 def reading(sample, codes=(), name=None):
@@ -111,8 +119,6 @@ def _namibia(r, sample):
 
 def _tells(c, blank):
     """Does this column say already where another one is blank or cut off? Whoever does not smoke has no number of cigarettes."""
-    if not 2 <= c.distinct <= 10:
-        return False
     both = np.array([np.bincount(c.codes[w] + 1, minlength=c.distinct + 1) for w in (blank, ~blank)])
     return both.min(0).sum() <= 0.01 * min(blank.sum(), (~blank).sum())
 
@@ -140,7 +146,8 @@ def code(r, sample, target=None, gone=None, converted=False, short=()):
     def drop(names):
         left = [c for c in dict.fromkeys(names) if c not in gone and c != target]
         gone.update(left)
-        return f"df = df.drop(columns={left!r})" if left else ""
+        names, more = _listed(left, short)
+        return f"df = df.drop(columns={names}){more}" if left else ""
 
     def look(at, names=None):
         how = sample.rows(at)
@@ -152,17 +159,17 @@ def code(r, sample, target=None, gone=None, converted=False, short=()):
         return "df = df.dropna(how='all')" if d["rows"] else ""
     if t == "emptiest_column":
         bad = [(c, v) for c, v in d["columns"] if v > r.limit and c not in gone and c != target]
-        keep, blank = [], {c: column[c].codes < 0 for c, _ in bad}
+        keep, blank, few = [], {c: column[c].codes < 0 for c, _ in bad}, [o for o in sample.columns if 2 <= o.distinct <= 10]
         for c, v in bad:  # blank in nearly the same rows as another one: one note is enough
             if v < 1 and not any((blank[k] & blank[c]).sum() >= 0.95 * max(blank[k].sum(), blank[c].sum()) for k in keep):
-                if not any(o.name not in blank and o.name not in gone and _tells(o, blank[c]) for o in sample.columns):
+                if not any(o.name not in blank and o.name not in gone and _tells(o, blank[c]) for o in few):
                     keep.append(c)
         first = (
             ""
             if not keep
             else f"df[{keep[0] + '_known'!r}] = df[{keep[0]!r}].notna()"
             if len(keep) == 1
-            else _each(keep, "df[c + '_known'] = COLUMN.notna()")
+            else _each(keep, "df[c + '_known'] = COLUMN.notna()", short)
         )
         return "\n".join(x for x in (first, drop([c for c, _ in bad])) if x)
     if t == "disguised_blanks":
@@ -173,7 +180,7 @@ def code(r, sample, target=None, gone=None, converted=False, short=()):
             marks = tuple(_plain(float(x)) for x in f[3]) if numbers else tuple(f[3])
             groups.setdefault((marks, as_number and not numbers and not c.strangers), []).append(c.name)
         return "\n".join(
-            _each(names, f"COLUMN = {'pd.to_numeric(' * convert}COLUMN.mask(COLUMN.isin({list(marks)!r})){')' * convert}")
+            _each(names, f"COLUMN = {'pd.to_numeric(' * convert}COLUMN.mask(COLUMN.isin({list(marks)!r})){')' * convert}", short)
             for (marks, convert), names in groups.items()
         )
     if t == "zero_blanks":
@@ -184,7 +191,7 @@ def code(r, sample, target=None, gone=None, converted=False, short=()):
             if f[0] not in plain
             for c in [column[f[0]]]
         ]
-        return "\n".join(([_each(plain, "COLUMN = COLUMN.mask(COLUMN == 0)")] if plain else []) + texts)
+        return "\n".join(([_each(plain, "COLUMN = COLUMN.mask(COLUMN == 0)", short)] if plain else []) + texts)
     if t == "impossible_values":
         out = []
         for name, kind, low, high, _, _, at, many in d["columns"]:
@@ -237,7 +244,7 @@ def code(r, sample, target=None, gone=None, converted=False, short=()):
             else:
                 plain.append(c.name)
         if plain:
-            out.append(_each(plain, "COLUMN = pd.to_numeric(COLUMN, errors='coerce')"))
+            out.append(_each(plain, "COLUMN = pd.to_numeric(COLUMN, errors='coerce')", short))
         for ((before, after, decimal), brackets, odd, strings), names in styles.items():
             x = "COLUMN" if strings else "COLUMN.astype(str)"
             if odd:  # "1 hr 34 min" among minutes holds two numbers and would become 134, and 12 lbs among kilograms would become 12
@@ -249,7 +256,7 @@ def code(r, sample, target=None, gone=None, converted=False, short=()):
             for unit in (before, after):
                 x += f".str.replace({unit!r}, '', case=False, regex=False)" if "." in unit or "," in unit else ""
             x += f".str.replace(r'[^\\d{decimal}\\-]', '', regex=True)" + (".str.replace(',', '.')" if decimal == "," else "")
-            out.append(_each(names, f"COLUMN = pd.to_numeric({x}, errors='coerce')"))
+            out.append(_each(names, f"COLUMN = pd.to_numeric({x}, errors='coerce')", short))
         return "\n".join(out)
     if t == "codes_as_numbers":
         names = _codes(r)
@@ -287,15 +294,16 @@ def code(r, sample, target=None, gone=None, converted=False, short=()):
         rows = sorted({i for f in d["columns"][:4] for i in f[4][:4]})
         return "\n".join(out + ([look(rows, [f[0] for f in d["columns"][:4]])] if rows else []))
     if t == "capped_values":
-        side = {
-            c: f"df[{c!r}]" if converted or _as_numbers(column[c]) else f"pd.to_numeric(df[{c!r}], errors='coerce')"
-            for c, *_ in d["columns"]
-        }
-        return "\n".join(
-            f"df[{c + '_cut'!r}] = {side[c]} {'>=' if end == 'top' else '<='} {_plain(v)!r}"
-            for c, v, _, end in d["columns"]
-            if c not in gone and not any(o.name not in gone and o.name != c and _tells(o, column[c].numbers() == v) for o in sample.columns)
-        )
+        out, others = [], [o for o in sample.columns if 2 <= o.distinct <= 10 and o.name not in gone]
+        for c, v, _, end in d["columns"]:
+            at = column[c].numbers() == v
+            if c in gone or any(o.name != c and _tells(o, at) for o in others):
+                continue
+            x = f"df[{c!r}]" if converted or _as_numbers(column[c]) else f"pd.to_numeric(df[{c!r}], errors='coerce')"
+            out.append(f"df[{c + '_cut'!r}] = {x} {'>=' if end == 'top' else '<='} {_plain(v)!r}")
+        if short and len(out) > short[0] + 3:
+            out[short[0] :] = [f"# {short[1].format(n=len(out) - short[0])}"]
+        return "\n".join(out)
     if t == "personal_data":
         whole, inside = (
             [f[0] for f in d["columns"] if (f[1] == "inside") == x and f[0] not in gone and f[0] != target] for x in (False, True)
