@@ -5,7 +5,9 @@ usage: python audit/run_famous.py          (the files go into the folder famous 
 Where the files come from: jbrownlee/Datasets (Pima, Adult, Abalone, red wine, oil spill, breast cancer), selva86/datasets
 (Boston, bank marketing, diamonds, supermarket, spam), rfordatascience/tidytuesday (hotel bookings, coffee), EpistasisLab/pmlb
 (irish, collins, bodyfat), vincentarelbundock/Rdatasets (CreditCard, birthwt, starwars, ames, august_senate_polls),
-rfordatascience/tidytuesday (peaks, museums, athletes), mwaskom/seaborn-data (Titanic),
+rfordatascience/tidytuesday (peaks, museums, athletes, colony), mwaskom/seaborn-data (Titanic), justmarkham/DAT8 (hitters,
+bikeshare, chipotle), Shreyas3108/house-price-prediction (kc_house), YBI-Foundation/Dataset (bigmart: Big Sales Data),
+rashida048/Datasets (nhanes), amankharwal/Website-data (student-mat), 4GeeksAcademy/data-preprocessing-project-tutorial (airbnb_nyc),
 the others under these names from UCI or Kaggle."""
 
 import json
@@ -21,6 +23,7 @@ BLANK, ZERO, COPY, STRAY, SAME, TWIN = (
     {x} for x in ("disguised_blanks", "zero_blanks", "duplicate_rows", "stray_values", "constant_columns", "twin_columns")
 )
 LATE, NEVER, RULE = {"known_too_late"}, {"impossible_values"}, {"broken_rules"}
+WRONG, SPELL = {"wrong_answers"}, {"spelling_variants"}
 LEAK, FORMULA, CUT, EMPTY, RARE = (
     {"answer_leak"},
     {"formula_leak", "answer_leak"},
@@ -29,7 +32,7 @@ LEAK, FORMULA, CUT, EMPTY, RARE = (
     {"class_balance"},
 )
 
-# file: (answer column, [(what is wrong, the tests that may find it, the column)])
+# file: (answer column, [(what is wrong, the tests that may find it, the column, the row or the word that has to be named)])
 KNOWN = {
     "pima-indians-diabetes.csv": (
         "column_9",
@@ -148,6 +151,78 @@ KNOWN = {
     "irish.tsv.gz": ("target", [("the level reached is the answer", LEAK, "Educational_level")]),
     "collins.tsv.gz": ("target", [("the genre is the answer", LEAK, "Genre")]),
     "560_bodyfat.tsv.gz": ("target", [("fat was calculated from density", LEAK, "Density")]),
+    # D. C. Hoaglin and P. F. Velleman corrected these in 1995 (The American Statistician 49, 277-285)
+    "hitters.csv": (
+        "Salary",
+        [
+            ("Steve Sax earned 740 and not 90", WRONG, 282),
+            ("Jeffrey Leonard earned 900 and not 100", WRONG, 153),
+            ("Mike Schmidt stands next to the career of somebody else", WRONG, 217),
+            ("so does Terry Kennedy", WRONG, 295),
+            ("so does R. J. Reynolds", WRONG, 261),
+            ("Dave Henderson earned 525 and not 325", WRONG, 78),
+        ],
+    ),
+    "kc_house.csv": (
+        "price",
+        [("a house with 33 bedrooms", STRAY, "bedrooms"), ("20,699 houses were renovated in the year 0", ZERO, "yr_renovated")],
+    ),
+    "airbnb_nyc.csv": (None, [("11 rooms for nothing", ZERO, "price"), ("a stay of at least 1250 nights", STRAY, "minimum_nights")]),
+    "bikeshare.csv": (
+        "count",
+        [("casual + registered riders = all riders", FORMULA, "casual"), ("22 hours with a humidity of 0", ZERO, "humidity")],
+    ),
+    "bigmart.csv": (
+        "Item_Outlet_Sales",
+        [
+            ("LF next to Low Fat", SPELL, "LF"),
+            ("reg next to Regular", SPELL, "reg"),
+            ("879 products take up no room on the shelf", ZERO, "Item_Visibility"),
+        ],
+    ),
+    "sales_april.csv": (
+        None,
+        [("35 rows hold the names of the columns", {"mixed_columns"}, "header"), ("59 rows are blank", {"empty_cells"}, None)],
+    ),
+    "co2.csv": (
+        None,
+        [
+            ("-9.99 means no value", BLANK, "Standard Deviation"),
+            ("-1 means no value", BLANK, "Number of Days"),
+            ("-0.99 means no value", BLANK, "Uncertainty"),
+        ],
+    ),
+    "attrition.csv": (
+        "Attrition",
+        [
+            ("everybody is one employee", SAME, "EmployeeCount"),
+            ("everybody is over 18", SAME, "Over18"),
+            ("everybody works 80 hours", SAME, "StandardHours"),
+        ],
+    ),
+    "mushrooms.csv": ("type", [("2,480 stalk roots are ?", BLANK, "stalk_root"), ("the veil never changes", SAME, "veil_type")]),
+    "layoffs.csv": (
+        None,
+        [
+            ("Crypto Currency next to CryptoCurrency", SPELL, "CryptoCurrency"),
+            ("United States. next to United States", SPELL, "United States."),
+            ("5 repeated rows", COPY, None),
+        ],
+    ),
+    "nhanes.csv": (
+        None,
+        [
+            ("9 means that they do not know", BLANK, "SMQ020"),
+            ("999 drinks a day mean the same", BLANK, "ALQ130"),
+            ("26 people with a blood pressure of 0", ZERO, "BPXDI1"),
+            ("everybody above 80 is 80 years old", CUT, "RIDAGEYR"),
+        ],
+    ),
+    "student-mat.csv": ("G3", [("38 pupils with 0 points", ZERO, "G3")]),
+    "heart.csv": ("target", [("a patient who is there twice", COPY, None)]),
+    "netflix.csv": (None, [("films that Excel has renamed, such as Oct-01", {"date_trouble"}, "title")]),
+    "chipotle.tsv": (None, [("prices written as $2.39", {"mixed_columns"}, "item_price")]),
+    "colony.csv": (None, [("the United States stand among the states", STRAY, "United States")]),
 }
 
 if __name__ == "__main__":
@@ -158,7 +233,10 @@ if __name__ == "__main__":
         report = bloodwork.check(DATA / "famous" / name, target)
         flagged = {r.test: json.dumps(r.details) for r in report.findings}
         for what, tests, column in flaws:
-            hit = any(t in flagged and (column is None or json.dumps(column) in flagged[t]) for t in tests)
+            if isinstance(column, int):
+                hit = column in report["wrong_answers"].details["at"] and "wrong_answers" in flagged
+            else:
+                hit = any(t in flagged and (column is None or json.dumps(column) in flagged[t]) for t in tests)
             found += hit
             missed += [] if hit else [f"{name}: {what}"]
         print(f"{name:32}{len(flaws):3} known, flags: {', '.join(flagged)}")

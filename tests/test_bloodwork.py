@@ -1615,6 +1615,17 @@ def test_short_forms_of_the_same_word():
     assert found["land"] == {"UK": "United Kingdom", "USA": "United States of America"} and "album" not in found
 
 
+def test_words_that_differ_in_a_space():
+    d = pd.DataFrame(
+        {
+            "industry": ["Crypto Currency"] * 2 + ["CryptoCurrency"] + ["Crypto", "Retail", "Food"] * 40,
+            "stage": ["Stage III", "stage I-II", "Stage IV"] * 41,
+        }
+    )
+    found = check(d)["spelling_variants"].details["columns"]
+    assert [f[0] for f in found] == ["industry"] and found[0][1] == [["CryptoCurrency", "Crypto Currency"]]
+
+
 def test_nine_stands_for_no_answer():
     r = np.random.default_rng(20)
     d = pd.DataFrame(

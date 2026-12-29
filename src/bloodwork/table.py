@@ -291,6 +291,9 @@ def spelling_variants(s):
             if not c.disguised[i]:
                 key = SEPARATORS.sub(" ", t.strip()).rstrip(".")
                 groups.setdefault(key if exact else key.casefold(), []).append((int(k), t))
+        for keys in _tight(groups if not exact else ()):  # Crypto Currency and CryptoCurrency
+            first = max(keys, key=lambda key: sum(n for n, _ in groups[key]))
+            groups[first] += [x for key in keys if key != first for x in groups.pop(key)]
         change = {}
         for g in groups.values():
             g.sort(reverse=True)
@@ -312,6 +315,16 @@ def spelling_variants(s):
             )
     found.sort(key=lambda f: -f[2])
     return len(found), {"columns": found}
+
+
+def _tight(known):
+    """Longer texts that only differ in a space, a hyphen or a point between their words. But stage III is not stage I-II."""
+    same = {}
+    for w in known:
+        short = w.replace(" ", "")
+        if len(short) >= 8 and short.isalpha() and not re.search(r"\b[ivx]+\b", w):
+            same.setdefault(short, []).append(w)
+    return [keys for keys in same.values() if len(keys) > 1]
 
 
 def _initials(known):

@@ -63,6 +63,7 @@ New
 - `20141013T000000` is a date, and so are seconds since 1970 in a column called `timestamp`.
 - More zeros that were never measured: among prices when nothing costs less than 10, in years such as `yr_renovated`, and in columns where one value follows the other and nothing lies next to 0.
 - Months without a day (`2024-12`, `Dec 2024`, `Dec-24`, `12/2024`), days as `20241231` and years as `82` are time as well.
+- `CryptoCurrency` next to `Crypto Currency`, and `B.V.` next to `BV`, however rare both are.
 - `M` and `F` next to `Male` and `Female`, `Y` and `N` next to `Yes` and `No`, `LF` and `reg` next to `Low Fat` and `Regular`.
 - Quotation marks that lost their last byte, as in `â€œnoâ€`, and `voilÃ ` with a plain space at its end.
 - Letters that were broken on a Mac: `don‚Äôt`, `don‰Ûªt` and `BeyoncÌ©` are found and repaired, not only `donâ€™t`.
