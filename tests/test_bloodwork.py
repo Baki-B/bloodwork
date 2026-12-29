@@ -1568,6 +1568,17 @@ def test_a_file_of_words_without_names(tmp_path):
     assert not check(tmp_path / "t.csv").sample.unnamed
 
 
+def test_short_forms_of_the_same_word():
+    r = np.random.default_rng(22)
+    d = pd.DataFrame(
+        {"fat": r.choice(["Low Fat", "Regular", "LF", "reg", "low fat"], 900), "album": r.choice(["Spice", "Spiceworld", "Forever"], 900)}
+    )
+    d["land"] = r.choice(["United Kingdom", "UK", "France", "United States of America", "USA"], 900)
+    found = {f[0]: {a: b for a, b, *_ in f[1]} for f in check(d)["spelling_variants"].details["columns"]}
+    assert found["fat"] == {"LF": "Low Fat", "reg": "Regular", "low fat": "Low Fat"} or found["fat"]["LF"] == "low fat"
+    assert found["land"] == {"UK": "United Kingdom", "USA": "United States of America"} and "album" not in found
+
+
 def test_nine_stands_for_no_answer():
     r = np.random.default_rng(20)
     d = pd.DataFrame(

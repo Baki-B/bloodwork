@@ -41,6 +41,7 @@ Fewer false alarms
 - No question about zeros where the next values follow closely, such as years of school.
 - A file that is sorted by its answer is out of range, but no longer critical: one shuffle cures it. And nobody is told to shuffle a file that is in the order of time.
 - A strong column is no answer leak when the test model hardly misses it. The smell of a mushroom tells a lot, and the other columns know the rest.
+- An answer that changes with the year a car was built is no longer critical: that year is no date of the sale.
 - A year that explains the answer, as in a growing series, is no answer leak, and a table without its uncertain leaks no longer counts as contradicting itself.
 - Codes with letters in a column called `code` or `version` are no numbers with text between them. `y` next to `x` is a place, not the answer.
 
@@ -48,6 +49,7 @@ New
 
 - Two units in one column of numbers are noticed although nothing says so: “189 of 1,600 values in glucose look like the others divided by 18” are mmol/l among mg/dl. When all of them come from one clinic, the report names it.
 - The test model knows the hour, the weekday and the month of a date, so energy, traffic and sales get the points they deserve. It says so when there are sentences that it cannot read.
+- Grades from 0 to 20 are predicted as a number and not as 21 classes.
 - A grade that was cut from the points is an answer leak in small tables too. And a column that is only filled in for one of the answers is critical when the test model needs it, like the lifeboat of the Titanic.
 - `2/23/37` is 1937, and pandas takes it for 2037. The report says so and the script turns it back. A film that was released in 2046 is an impossible value, as is a launch in 2918.
 - Pieces below zero are reported when they are few: they may have been sent back.
@@ -58,9 +60,9 @@ New
 - `NA` among codes of countries is Namibia, among those of continents North America, and pandas reads it as a blank. Excel: `25-Jun` among other texts was `6-25` once, and `2-Sep` the gene SEPT2.
 - `--ignore duplicate_rows` accepts a finding that you have looked at, so that `--strict` can pass.
 - `20141013T000000` is a date, and so are seconds since 1970 in a column called `timestamp`.
-- Zeros among prices are reported when nothing costs less than 10, and years such as `yr_renovated` that are 0.
+- More zeros that were never measured: among prices when nothing costs less than 10, in years such as `yr_renovated`, and in columns where one value follows the other and nothing lies next to 0.
 - Months without a day (`2024-12`, `Dec 2024`, `Dec-24`, `12/2024`), days as `20241231` and years as `82` are time as well.
-- `M` and `F` next to `Male` and `Female`, `Y` and `N` next to `Yes` and `No`.
+- `M` and `F` next to `Male` and `Female`, `Y` and `N` next to `Yes` and `No`, `LF` and `reg` next to `Low Fat` and `Regular`.
 - Quotation marks that lost their last byte, as in `â€œnoâ€`, and `voilÃ ` with a plain space at its end.
 - Letters that were broken on a Mac: `don‚Äôt`, `don‰Ûªt` and `BeyoncÌ©` are found and repaired, not only `donâ€™t`.
 - Dashes of every length and marks in brackets, such as `(-)`, count as blanks.

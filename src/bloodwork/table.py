@@ -298,7 +298,7 @@ def spelling_variants(s):
         typos = _typos({k: (sum(n for n, _ in g), g[0][1]) for k, g in groups.items()})
         slips = {t: typos[k] for k, g in groups.items() if k in typos for _, t in g}
         change |= slips
-        change |= {t: groups[long][0][1] for k, long in _initials(groups).items() for _, t in groups[k]}
+        change |= {t: groups[long][0][1] for k, long in (_initials(groups) | _short(groups)).items() for _, t in groups[k]}
         if change:
             counts = dict(zip(c.texts, c.counts))
             order = sorted(change, key=lambda t: -counts[t])
@@ -321,6 +321,20 @@ def _initials(known):
         return {}
     means = {a: [w for w in longer if w[0] == a] for a in letters}
     return {a: w[0] for a, w in means.items()} if all(len(w) == 1 for w in means.values()) else {}
+
+
+def _short(known):
+    """LF and reg next to Low Fat and Regular. The beginning of a word alone is not enough: Spice and Spiceworld are two albums."""
+    out, sure = {}, False
+    for s in known if len(known) <= 20 else ():
+        if s.isalpha() and 2 <= len(s) <= 5:
+            parts = {w: [p for p in re.split(r"[\s/-]+", w) if p and p not in ("of", "and", "the")] for w in known if w != s}
+            first = [w for w, p in parts.items() if len(p) >= 2 and "".join(x[0] for x in p) == s]
+            begins = [w for w in parts if 3 <= len(s) <= len(w) - 3 and w.isalpha() and w.startswith(s)]
+            if len(first) + len(begins) == 1:
+                out[s] = (first + begins)[0]
+                sure |= bool(first)
+    return out if sure or len(out) >= 2 else {}
 
 
 def _typos(groups):
