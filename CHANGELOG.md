@@ -47,6 +47,7 @@ New
 - A grade that was cut from the points is an answer leak in small tables too.
 - `2/23/37` is 1937, and pandas takes it for 2037. The report says so and the script turns it back. A film that was released in 2046 is an impossible value, as is a launch in 2918.
 - Pieces below zero are reported when they are few: they may have been sent back.
+- Rows that are totals of others are found, such as `Total` in the last line of a spreadsheet, `Both sexes` next to `Female` and `Male`, or `United States` among the states. The numbers prove it and not the name, for Total is also an oil company.
 - Rows that are completely blank, and rows that hold the names of the columns once more: signs of files that were put together. The script removes both and the columns are numbers again.
 - `-9.99` and `-0.99` are codes for blanks, as in the measurements of carbon dioxide on Mauna Loa.
 - `NA` among codes of countries is Namibia, among those of continents North America, and pandas reads it as a blank. Excel: `25-Jun` among other texts was `6-25` once, and `2-Sep` the gene SEPT2.
@@ -59,6 +60,8 @@ New
 
 Repairs
 
+- Blank rows and headings are no longer counted as copies of each other.
+- A total with several parts that are nearly always 0 is understood.
 - Copies are found although a column with a running number has a space behind its name.
 - The example for broken letters shows the place where they are broken.
 - `12 lbs` in a column of kilograms is reported and never turned into 12. Up to now this only happened from 10% on.

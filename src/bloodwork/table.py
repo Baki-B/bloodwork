@@ -11,6 +11,7 @@ from .dates import MONTHS
 from .letters import unbreak
 from .meaning import impossible_values
 from .names import is_naming, words
+from .nodata import blank_rows, names_again, totals
 from .personal import EMAIL, kind_of
 from .rules import broken_rules
 from .sample import EXACT, Column, Sample
@@ -24,8 +25,7 @@ def share(part, whole):
 
 
 def empty_cells(s: Sample):
-    blank = np.logical_and.reduce([c.codes < 0 for c in s.columns]) if len(s.columns) > 1 else np.zeros(s.n, bool)
-    return share(sum(c.missing for c in s.columns), s.n * len(s.columns)), {"rows": int(blank.sum())}
+    return share(sum(c.missing for c in s.columns), s.n * len(s.columns)), {"rows": int(blank_rows(s).sum())}
 
 
 def emptiest_column(s):
@@ -139,14 +139,15 @@ def duplicate_rows(s):
     with np.errstate(over="ignore"):
         for p in parts:
             keys += p
-    again = pd.Series(keys).duplicated().to_numpy()
+    odd = blank_rows(s) | names_again(s)  # no copies of a row, see empty_cells and mixed_columns
+    again = pd.Series(keys).duplicated().to_numpy() & ~odd
     k = int(again.sum())
     details = {"rows": k, "ignored": [c.name for c in s.columns if c.is_label], "copies": False, "at": []}
     if k:
-        rows = np.arange(s.n)
+        rows = np.flatnonzero(~odd)
         if s.n > 200_000:  # a sample of the values keeps all equal rows together
             kept = np.unique(keys)
-            rows = np.flatnonzero(np.isin(keys, kept[:: max(1, len(kept) // 200_000)]))
+            rows = np.flatnonzero(np.isin(keys, kept[:: max(1, len(kept) // 200_000)]) & ~odd)
         exact, expected = by_coincidence([p[rows] for p in parts], [agree(c) for c in cols], _pairs) if k < 0.9 * s.n else (1, 1)
         first = np.flatnonzero(again)[:3]
         details |= {
@@ -250,17 +251,8 @@ def twin_columns(s):
     return sum(len(g) - 1 for g in found.values()), {"groups": list(found.values()), "exact": [exact.get(k, True) for k in found]}
 
 
-def _names_again(s):
-    """How many rows hold the names of the columns once more? That happens when files are put together."""
-    hits = np.zeros(s.n, int)
-    for c in s.columns:
-        if c.texts is not None:
-            hits += np.append(np.array([str(t).strip() == c.name.strip() for t in c.texts], bool), False)[c.codes]
-    return int((hits >= max(2, 0.5 * len(s.columns))).sum())
-
-
 def mixed_columns(s):
-    found, again = [], _names_again(s) if any(c.strangers for c in s.columns) else 0
+    found, again = [], int(names_again(s).sum()) if any(c.strangers for c in s.columns) else 0
     if again:
         found.append([next(c.name for c in s.columns if c.name.strip() in c.strangers), "header", [], again])
     for c in s.columns:
@@ -617,6 +609,7 @@ def _slips(s, c, mark, following, up):
 def stray_values(s):
     """A price of 5400 where the next one is 510. Judged by the gap, so that columns with a long tail are left alone."""
     found, scales = [], []
+    sums, summed = totals(s)
     for c in s.columns:
         if not c.is_number or c.is_label or c.distinct < 12 or c.is_whole and is_naming(c.name):  # a number that is a name
             continue
@@ -639,11 +632,12 @@ def stray_values(s):
                 mark = np.zeros(c.distinct, bool)
                 mark[picked] = True
                 mark, following = _slips(s, c, mark, following, up)
-                if mark.any():
+                if mark.any() and not summed[np.append(mark, False)[c.codes]].all():
                     k = int(c.counts[mark].sum())
                     found.append([c.name, k, float(c.values[picked[0]]), float(following), c.rows_with(mark), c.text(picked[0])])
     found.sort(key=lambda f: -abs(f[2] - f[3]) / (abs(f[3]) or 1))
-    return sum(f[1] for f in found + scales), {"columns": found, "scales": scales}
+    k = int(summed.sum())
+    return sum(f[1] for f in found + scales) + k, {"columns": found, "scales": scales, "totals": sums, "rows": k}
 
 
 def capped_values(s):

@@ -240,7 +240,8 @@ def code(r, sample, target=None, gone=None, converted=False):
     if t == "untidy_names":
         return "df.columns = [' '.join(c.split()) for c in df.columns]"
     if t == "stray_values":
-        out = [
+        out = [f"df = df[df[{c!r}] != {text!r}]" for c, text, *_ in d["totals"]]
+        out += [
             f"df.loc[df[{c!r}] {'<' if low else '>'} {float(f'{edge:.3g}'):g}, {c!r}] {'*' if low else '/'}= {factor:g}"
             for c, _, factor, low, edge, *_ in d["scales"]
         ]

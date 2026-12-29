@@ -253,13 +253,16 @@ def _sums(s):
             continue
         if len(used) < 12 and broken.any():  # a part that is nearly always 0 has not been noticed yet
             more = [c for c in s.columns if c.is_number and 2 <= c.distinct and c.name not in [cols[i].name for i in [j, *used]]][:MOST]
-            for c in more:
-                x = c.numbers()
-                if (x[broken] != 0).mean() >= 0.5 and np.nanmean(x[there & ~broken] != 0) <= 0.05:
-                    now = _against(np.c_[X, x], [*digits, _decimals(c)], j, [*used, X.shape[1]])
-                    if now[1].sum() <= 0.5 * broken.sum():
-                        X, used, there, broken = np.c_[X, x], [*used, X.shape[1]], *now
-                        cols, digits = [*cols, c], [*digits, _decimals(c)]
+            more = [(c, c.numbers()) for c in more]
+            more = [(c, x) for c, x in more if (x[broken] != 0).mean() >= 0.5 and np.nanmean(x[there & ~broken] != 0) <= 0.05]
+            for some in [more] * (1 < len(more) <= 12 - len(used)) + [[m] for m in more]:  # all of them at once, or one after the other
+                Y = np.c_[X, np.array([x for _, x in some]).T]
+                now = _against(Y, digits + [_decimals(c) for c, _ in some], j, [*used, *range(X.shape[1], Y.shape[1])])
+                if broken.any() and now[1].sum() <= 0.5 * broken.sum():
+                    used, there, broken = [*used, *range(X.shape[1], Y.shape[1])], *now
+                    X, cols, digits = Y, [*cols, *(c for c, _ in some)], digits + [_decimals(c) for c, _ in some]
+                    if len(some) > 1:
+                        break
         if (
             any(digits[i] for i in [j, *used]) and _few(broken.sum() / 5, there.sum()) and broken.sum() <= MANY
         ):  # 42 among numbers like 41.5 was rounded

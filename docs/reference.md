@@ -49,7 +49,7 @@ the 192 benchmark files the rows are sorted by the answer, and that still spoils
 | Untidy column names | spaces in front, behind or doubled, which the screen does not show |
 | Impossible values | what the meaning of the column rules out, see below |
 | Rows that break a rule | up to 2 of 100 rows break a rule that all others keep, see below. Whether an answer is wrong is asked further down |
-| Stray values | a gap in front of the last values that is far too wide for the tail of the column, on the plain scale and on the scale of ratios, so that incomes and city sizes are left alone. A group of values that has the same distribution as the others, only 18, 100 or 1,000 times smaller or larger: two units in one column. Values that belong to whole groups, such as all years of China, are large and no strays. Numbers that are names, such as an `id`, are not looked at |
+| Stray values | a gap in front of the last values that is far too wide for the tail of the column, on the plain scale and on the scale of ratios, so that incomes and city sizes are left alone. A group of values that has the same distribution as the others, only 18, 100 or 1,000 times smaller or larger: two units in one column. Rows whose numbers are the sum or the average of other rows, such as `Total` or `World`. Values that belong to whole groups, such as all years of China, are large and no strays. Numbers that are names, such as an `id`, are not looked at |
 | Values cut off at a limit | the highest or lowest value is at least three times as common as any of the ten next to it (0.5% of the rows), or ten times. Not for numbers that are names |
 | Personal data | columns of e-mail addresses, credit card, bank account, identity or phone numbers, recognised by their check digits and form. E-mail addresses inside longer texts |
 
@@ -101,6 +101,11 @@ purchase does not lie in the future, and no other date more than three years ahe
 | One is the sum of the others | `cnt = casual + registered` | right to the last digit in 98% of the rows, with at least two parts that matter |
 | One is the product or quotient of two others | `bmi = 10,000 × weight / height²` | the same |
 | One decides the other | `city` decides `country` | 98% of the rows agree with their group, the odd ones are rare inside it, and at least 8 groups have 5 rows or more. 95% is enough when the odd values occur nowhere else |
+
+**Totals are proved by their numbers.** A row such as `Total`, `Both sexes` or `Average` counts as a summary of others when at least half
+of its numbers are the sum (or the average) of the other rows with the same year, the same country and so on, to within 1%. The name
+alone is not enough, for Total is also an oil company. Without such a name, as in `World` or `United States`, five groups are needed
+and 80% of them have to fit.
 
 **Notes go before both.** `--ask` writes the question, `--notes` takes the answer: `{"age": {"known": "before", "lowest": 0,
 "highest": 120, "means": "age in years"}}`. `known` is `before` or `after` the answer. Whatever is missing in the notes is still read from

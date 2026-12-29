@@ -1421,6 +1421,48 @@ def test_how_a_column_belongs_to_one_answer():
     assert "medal is “gold” where the answer is “won”, and nowhere else." in say(medal=np.where(y == "won", "gold", r.choice(team, 600)))
 
 
+def with_totals(name, last_only=False):
+    r = np.random.default_rng(12)
+    d = pd.DataFrame({"land": np.tile([f"land {i}" for i in range(20)], 20), "year": np.repeat(range(2000, 2020), 20)})
+    d["sold"] = r.integers(5, 500, 400)
+    more = (
+        pd.DataFrame({"land": [name], "sold": [d["sold"].sum()]})
+        if last_only
+        else d.groupby("year", as_index=False)["sold"].sum().assign(land=name)
+    )
+    return pd.concat([d, more], ignore_index=True)
+
+
+def test_rows_that_are_totals_of_others():
+    report = check(with_totals("Total", last_only=True))
+    said = " ".join(report.text().split())
+    assert "Row 400 is the total of other rows: land says “Total”." in said and "sold goes up to" not in said
+    assert "df = df[df['land'] != 'Total']" in report.script()
+    for name in ("Total", "World"):  # the second one has no name that gives it away
+        assert "20 rows are totals of other rows" in " ".join(check(with_totals(name)).text().split())
+    oil = with_totals("Total")
+    oil.loc[oil["land"] == "Total", "sold"] = range(100, 120)  # an oil company
+    assert not check(oil)["stray_values"].details["totals"]
+    mean = with_totals("Average")
+    mean["sold"] = mean["sold"].where(mean["land"] != "Average", mean["sold"] / 20)
+    assert "20 rows are averages of other rows: land says “Average”." in " ".join(check(mean).text().split())
+    assert "20 satır başka satırların toplamı" in " ".join(check(with_totals("World"), lang="tr").text().split())
+
+
+def test_blank_rows_are_no_copies(tmp_path):
+    (tmp_path / "t.csv").write_text(clean().iloc[:400].to_csv(index=False) + ",,,,,\n" * 30)
+    report = check(tmp_path / "t.csv")
+    assert report["empty_cells"].details["rows"] == 30 and not report["duplicate_rows"].level
+
+
+def test_a_total_with_many_small_parts():
+    r = np.random.default_rng(13)
+    d = pd.DataFrame({f"p{i}": r.poisson(20, 300) for i in range(4)} | {f"rare{i}": 0 for i in range(3)})
+    d.loc[[5, 90], ["rare0", "rare1", "rare2"]] = [[3, 9, 4], [7, 2, 5]]
+    d["all"] = d.sum(axis=1)
+    assert not check(d)["broken_rules"].level  # both rows need all three at once
+
+
 def test_a_time_of_day_decides_nothing():
     r = np.random.default_rng(5)
     at = r.integers(0, 40, 900)

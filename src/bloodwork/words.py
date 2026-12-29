@@ -332,6 +332,11 @@ SAY = {
         "stray_low": "{c} goes down to {v}, the next value is {m}",
         "scale_low": "{k} of {n} values in {c} look like the others divided by {f}. Are there two units in it?",
         "scale_high": "{k} of {n} values in {c} look like the others multiplied by {f}. Are there two units in it?",
+        "sum": "Row {r} is the total of other rows: {c} says {v}.",
+        "sum_many": "{k} rows are totals of other rows: {c} says {v}.",
+        "mean": "Row {r} is the average of other rows: {c} says {v}.",
+        "mean_many": "{k} rows are averages of other rows: {c} says {v}.",
+        "sum_why": "Left in, every sum counts twice and every average is wrong.",
         "scale_where": "All of them have {v} in {o}.",
         "scale_why": "An average over two units means nothing, and a model takes the gap for a real difference.",
         "stray_rows": "({k} rows)",
@@ -452,6 +457,11 @@ SAY = {
         "stray_low": "{c} en az {v}, bir sonraki değer {m}",
         "scale_low": "{c} sütunundaki {n} değerin {k} tanesi, ötekilerin {f} ile bölünmüş hâline benziyor. Tek sütunda iki birim mi var?",
         "scale_high": "{c} sütunundaki {n} değerin {k} tanesi, ötekilerin {f} ile çarpılmış hâline benziyor. Tek sütunda iki birim mi var?",
+        "sum": "{r} numaralı satır başka satırların toplamı: {c} sütununda {v} yazıyor.",
+        "sum_many": "{k} satır başka satırların toplamı: {c} sütununda {v} yazıyor.",
+        "mean": "{r} numaralı satır başka satırların ortalaması: {c} sütununda {v} yazıyor.",
+        "mean_many": "{k} satır başka satırların ortalaması: {c} sütununda {v} yazıyor.",
+        "sum_why": "Tabloda kalırsa toplamlar iki katına çıkar, ortalamalar yanlış olur.",
         "scale_where": "Hepsinin {o} değeri {v}.",
         "scale_why": "İki birimin ortalaması hiçbir şey anlatmaz, model de farkı hastalıktan ya da indirimden sanır.",
         "stray_rows": "({k} satır)",
@@ -828,7 +838,8 @@ def _tell(r, lang, target):
             + (" " + say["scale_where"].format(o=f[7][0], v=q(f[7][1])) if f[7] else "")
             for f in d["scales"]
         ]
-        return " ".join([*scales, *([some(out) + "."] if out else [])])
+        sums = [say[f[3] + "_many" * (f[2] > 1)].format(r=n(f[4][0]), k=n(f[2]), c=f[0], v=q(f[1])) for f in d["totals"]]
+        return " ".join([*sums, *scales, *([some(out) + "."] if out else [])])
     if t == "capped_values":
         return some(say["cap_" + end].format(c=c, v=v(x), k=n(k)) for c, x, k, end in d["columns"]) + "."
     if t == "personal_data":
@@ -916,8 +927,9 @@ def why(r, lang):
         special = kinds & {"namibia", "america", "excel"}
         reasons = [SAY[lang]["excel_why" if "excel" in special else "namibia_why"]] if special else []
         return " ".join([WHY[lang][r.test]] * (len(kinds) > len(special)) + reasons)
-    if r.test == "stray_values" and r.details["scales"]:
-        return SAY[lang]["scale_why"] + (f" {WHY[lang][r.test]}" if r.details["columns"] else "")
+    if r.test == "stray_values":
+        reasons = {"totals": SAY[lang]["sum_why"], "scales": SAY[lang]["scale_why"], "columns": WHY[lang][r.test]}
+        return " ".join(why for kind, why in reasons.items() if r.details[kind])
     return WHY[lang][r.test]
 
 
