@@ -148,6 +148,8 @@ def _begin(rows):
     if len(rows) < 3:
         return 0
     w = Counter(map(len, rows)).most_common(1)[0][0]
+    if w > 2 and rows[0] in ([str(i) for i in range(w)], ["", *(str(i) for i in range(w - 1))]) and _above_numbers(rows[1], rows[2:]):
+        return 1  # 0, 1, 2, 3: pandas has counted the columns once, and the names became the first row
     at = next((i for i, r in enumerate(rows) if not r[0].startswith("#")), 0)
     if at and len(rows[at - 1]) == w and not _above_numbers(rows[at], rows[at + 1 :]):
         return at - 1  # "#id,name": the last comment is the line with the names

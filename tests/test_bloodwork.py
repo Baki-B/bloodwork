@@ -1630,6 +1630,7 @@ def test_the_day_before_the_treatment():
     r = np.random.default_rng(23)
     v = np.where(r.random(600) < 0.5, -1, r.integers(1, 12, 600) * 28)
     assert not check(pd.DataFrame({"ISDY": v, "study_day": v}))["disguised_blanks"].level
+    assert check(pd.DataFrame({"number of days": v}))["disguised_blanks"].level
     assert check(pd.DataFrame({"ISDY": v, "weight": v}))["disguised_blanks"].details["columns"][0][0] == "weight"
 
 
@@ -1763,6 +1764,57 @@ def test_a_row_with_a_missing_cell(tmp_path, monkeypatch, by):
         exec(code(report["mixed_columns"], report.sample), now)
         assert cells(now["df"]) == cells(whole)
     assert not check(shop())["mixed_columns"].level
+
+
+MIXED = {
+    "free apps": (["0"] * 930 + [f"${x}.99" for x in range(1, 71)], 0.0, 70.99),
+    "above 1000": ([str(x) for x in range(1, 901)] + [f"{x:,}" for x in range(1000, 60000, 590)], 1, 60000 - 590 + 0),
+    "in India": (["4,25,000", "80,000", "1,00,000", "0,000", "25,80,000"] * 40, 0, 2580000),
+    "kilometres": (["45,000 kms", "40 kms", "1,00,000 kms"] * 60 + ["Petrol"] * 4, 40, 100000),
+    "one dollar": ([str(x) for x in range(1, 300)] + ["$5"], 1, 299),
+    "small ones": ([f"0,{x}" for x in range(100, 400)], 0.1, 0.399),
+    "refunds": ([str(x) for x in range(1, 300)] + ["(1,250)", "(75)"], -1250, 299),
+    "weight": ([str(x) for x in range(40, 340)] + ["72 kg"] * 5, 40, 339),
+}
+
+
+@pytest.mark.parametrize("name", MIXED)
+def test_some_numbers_are_written_in_another_way(tmp_path, monkeypatch, name):
+    monkeypatch.chdir(tmp_path)
+    texts, low, high = MIXED[name]
+    pd.DataFrame({name: texts, "k": np.random.default_rng(0).permutation(len(texts))}).to_csv("t.csv", index=False)
+    r = check("t.csv")
+    v = r.sample.by_name[name].numbers()
+    if name != "above 1000":
+        assert (np.nanmin(v), np.nanmax(v)) == (low, high)
+    assert np.isfinite(v).sum() == sum(x != "Petrol" for x in texts)
+    space = {}
+    exec(r.script(), space)
+    np.testing.assert_allclose(space["df"][name].to_numpy(float), v)
+
+
+def test_a_number_that_another_sign_would_change():
+    whole, part = [str(x) for x in range(1, 400)], [f"0.{x}" for x in range(100, 500)]
+    for texts, odd in (
+        (whole, ["3.0M"] * 4),
+        (whole, ["72 kg", "150 lb"] * 4),
+        (whole, ["12a", "12b", "7d"]),
+        (whole, ["3, 26"]),
+        (whole, ["1,2", "2,3"] * 9),
+        (part, ["5%"] * 20),
+        (part, ["3,5"]),
+    ):
+        c = check(pd.DataFrame({"x": texts + odd})).sample.by_name["x"]
+        assert c.is_number and c.written is None and set(c.strangers) == set(odd), odd
+    old = check(pd.DataFrame({"age": whole[:90] * 3 + ["30s"] * 3, "year": ["2001", "1999"] * 135 + ["4 years"] * 3})).sample
+    assert old.by_name["age"].strangers == ["30s"] and old.by_name["year"].strangers == ["4 years"]
+
+
+def test_a_line_that_only_counts_the_columns(tmp_path):
+    d = pd.DataFrame([["", "gold", "silver", "total"], *([f"Land {i}", i, i + 1, 2 * i + 1] for i in range(40))])
+    d.to_csv(tmp_path / "medals.csv", index=False)
+    s = check(tmp_path / "medals.csv").sample
+    assert [c.name for c in s.columns] == ["Unnamed: 0", "gold", "silver", "total"] and s.n == 40 and s.told["skiprows"] == 1
 
 
 def test_two_towns_that_sound_alike():

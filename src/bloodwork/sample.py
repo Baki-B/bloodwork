@@ -133,7 +133,11 @@ UNITS = set(
 MONEY = set("usd eur gbp try tl dollar euro lira".split())
 SIZES = {"k", "m", "mn", "mio", "b", "bn", "million", "billion"}  # €1.2M next to €900K
 GROUPED = re.compile(r"-?\d{1,3}(['\s\u00a0\u202f]\d{3})+([.,]\d+)?")
-THOUSANDS = {s: re.compile(rf"-?[1-9]\d{{0,2}}(?:\{s}\d{{3}})+") for s in ",."}  # 1,200 and 12,345,678, but not 0,123
+# 1,200 and 12,345,678, but not 0,123. In India 12,34,567
+THOUSANDS = {
+    ",": re.compile(r"-?(?:[1-9]\d{0,2}(?:,\d{2,3})*,\d{3}|0(?:,000)+)"),
+    ".": re.compile(r"-?(?:[1-9]\d{0,2}(?:\.\d{3})+|0(?:\.000)+)"),
+}
 BARE = re.compile(r"-?(?:\d+\.?\d*|\.\d+)")
 NAMES_TOO = ["Na", "Nan", "None", "Null", "Nil"]  # a host from Seoul, a province of Thailand
 BOAT = re.compile(r"(?!.{9})(?:\d{1,3}|[A-Za-z])(?:[ /-]?(?:\d{1,3}|[A-Za-z])(?![A-Za-z]))*")
@@ -400,8 +404,9 @@ class Column:
         point = np.isin(v, list(POINT))
         whole = fine & ((v == np.round(v)) | point) & (self.counts >= 2)
         below = fine & (v < 0)
-        if {"day", "days"} & set(words(self.name)) or self.name.endswith("DY"):  # day -1 is the one before the treatment began
-            whole &= v != -1
+        w = set(words(self.name))
+        if w & {"day", "days"} and not w & {"number", "count", "num"} or self.name.endswith("DY"):
+            whole &= v != -1  # day -1 is the one before the treatment began. But there is no number of days below zero
         known = whole & (np.isin(v, list(CODES)) | point)
         for sign, mine in ((-1, known & below | whole & below & (below.sum() == 1)), (1, known & ~below)):
             size = np.floor(np.log10(np.maximum(np.abs(v), 1)))

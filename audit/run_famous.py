@@ -8,6 +8,10 @@ Where the files come from: jbrownlee/Datasets (Pima, Adult, Abalone, red wine, o
 rfordatascience/tidytuesday (peaks, museums, athletes, colony), mwaskom/seaborn-data (Titanic), justmarkham/DAT8 (hitters,
 bikeshare, chipotle), Shreyas3108/house-price-prediction (kc_house), YBI-Foundation/Dataset (bigmart: Big Sales Data),
 rashida048/Datasets (nhanes), amankharwal/Website-data (student-mat), 4GeeksAcademy/data-preprocessing-project-tutorial (airbnb_nyc),
+krishnaik06/playstore-Dataset (googleplaystore), propublica/compas-analysis (compas: compas-scores-two-years), selva86/datasets
+(college), ArjunAnilPillai/Chronic-Kidney-Disease-dataset (kidney), sundeepblue/movie_rating_prediction (movie_metadata),
+ryanschaub/Mobile-Games-A-B-Testing-with-Cookie-Cats (cookie_cats), jakevdp/data-CDCbirths (births), gastonstat/CreditScoring
+(credit_scoring), lutzhamel/fake-news (fakenews: fake_or_real_news), alexeygrigorev/mlbookcamp-code (mlcar), codebasics/py (hr_comma),
 the others under these names from UCI or Kaggle."""
 
 import json
@@ -23,7 +27,7 @@ BLANK, ZERO, COPY, STRAY, SAME, TWIN = (
     {x} for x in ("disguised_blanks", "zero_blanks", "duplicate_rows", "stray_values", "constant_columns", "twin_columns")
 )
 LATE, NEVER, RULE = {"known_too_late"}, {"impossible_values"}, {"broken_rules"}
-WRONG, SPELL = {"wrong_answers"}, {"spelling_variants"}
+WRONG, SPELL, MIXED = {"wrong_answers"}, {"spelling_variants"}, {"mixed_columns"}
 LEAK, FORMULA, CUT, EMPTY, RARE = (
     {"answer_leak"},
     {"formula_leak", "answer_leak"},
@@ -88,7 +92,11 @@ KNOWN = {
     ),
     "titanic3.csv": (
         "survived",
-        [("only survivors have a lifeboat number", LEAK, "boat"), ("body numbers are mostly blank", EMPTY, "body")],
+        [
+            ("only survivors have a lifeboat number", LEAK, "boat"),
+            ("only the dead have a body number", LEAK, "body"),
+            ("body numbers are mostly blank", EMPTY, "body"),
+        ],
     ),
     "CreditCard.csv": ("card", [("only card holders spend with the card", LEAK, "expenditure")]),
     "bikeday.csv": ("cnt", [("casual + registered riders = all riders", FORMULA, "casual")]),
@@ -223,6 +231,48 @@ KNOWN = {
     "netflix.csv": (None, [("films that Excel has renamed, such as Oct-01", {"date_trouble"}, "title")]),
     "chipotle.tsv": (None, [("prices written as $2.39", {"mixed_columns"}, "item_price")]),
     "colony.csv": (None, [("the United States stand among the states", STRAY, "United States")]),
+    "googleplaystore.csv": (
+        None,
+        [
+            ("row 10,472 has no category, and all that follows stands one column too far left", MIXED, "shifted"),
+            ("800 prices written as $4.99", MIXED, "Price"),
+            ("483 repeated rows", COPY, None),
+        ],
+    ),
+    "compas.csv": (
+        "two_year_recid",
+        [
+            ("the charge of the next crime is only known when there was one", LEAK, "r_charge_degree"),
+            ("so is its date", LEAK, "r_offense_date"),
+            ("and whether it was a violent one", LEAK, "vr_charge_degree"),
+            ("is_recid is nearly the answer", LEAK, "is_recid"),
+        ],
+    ),
+    "college.csv": (
+        "Private",
+        [
+            ("118 of 100 students graduate", NEVER, "Grad.Rate"),
+            ("103 of 100 teachers have a PhD", NEVER | STRAY | {"wrong_numbers"}, "PhD"),
+        ],
+    ),
+    "kidney.csv": ("class", [("ckd with a tab behind it is one more answer", SPELL, "ckd\t"), ("a ? with a tab before it", BLANK, "pcv")]),
+    "movie_metadata.csv": ("imdb_score", [("45 films with 16 instead of 16:9", STRAY, "aspect_ratio"), ("45 repeated rows", COPY, None)]),
+    "cookie_cats.csv": ("retention_7", [("a player who played 49,854 rounds", STRAY, "sum_gamerounds")]),
+    "births.csv": (None, [("350 days with the number 99", BLANK, "day")]),
+    "credit_scoring.csv": (
+        "Status",
+        [(f"99999999 for a missing number in {c}", BLANK, c) for c in ("Income", "Assets", "Debt")],
+    ),
+    "fakenews.csv": ("label", [("all ids up to 5,276 are real and all others fake", LEAK, "id")]),
+    "mlcar.csv": (
+        "MSRP",
+        [
+            ("1,036 cars for exactly 2,000 dollars", CUT, "MSRP"),
+            ("354 miles per gallon", STRAY, "highway MPG"),
+            ("715 repeated rows", COPY, None),
+        ],
+    ),
+    "hr_comma.csv": ("left", [("3,008 repeated rows", COPY, None)]),
 }
 
 if __name__ == "__main__":
