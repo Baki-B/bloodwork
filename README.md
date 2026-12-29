@@ -94,10 +94,6 @@ in 40%, and fg-data-profiling, the former ydata-profiling, in 31% of those it is
 
 [docs/audit.md](https://github.com/Baki-B/bloodwork/blob/main/docs/audit.md) has every number, and what is missed.
 
-Other tools do other things better. [pandera](https://github.com/unionai-oss/pandera) and [Great Expectations](https://github.com/fivetran/great_expectations)
-check rules that you write yourself, each time new data come in. [cleanlab](https://github.com/cleanlab/cleanlab) looks for wrong
-answers with a model of your own, and in pictures and texts too.
-
 ## The 37 tests
 
 | Whole table | Columns | Answer column (`--target`) | Two files (`--test`) |
@@ -176,5 +172,9 @@ report: counted limits, the price of a finding in points, and the code that repa
 A wrong verdict is the best thing you can send: a flag on something harmless, or a fault that went unnoticed.
 [CONTRIBUTING.md](https://github.com/Baki-B/bloodwork/blob/main/CONTRIBUTING.md) says how, [CHANGELOG.md](https://github.com/Baki-B/bloodwork/blob/main/CHANGELOG.md) what is new. Questions and ideas are welcome as
 [issues](https://github.com/Baki-B/bloodwork/issues/new/choose) too.
+
+bloodwork was written with the help of Claude, an AI assistant. You do not have to take its word for it: the programs in
+[audit/](https://github.com/Baki-B/bloodwork/tree/main/audit) measure most numbers in docs/audit.md again on your own computer. The
+comparison with other tools is not among them yet.
 
 [MIT license](https://github.com/Baki-B/bloodwork/blob/main/LICENSE). If you use bloodwork in research, GitHub shows a citation under “Cite this repository”.
