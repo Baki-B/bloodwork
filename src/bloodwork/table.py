@@ -184,7 +184,12 @@ def _same_kind(a, b):
 
 def twin_columns(s):
     """Columns that say the same thing: equal, renamed, in other units, rounded, or equal in nearly every row."""
-    cols = [c for c in s.columns if c.distinct > 1 and c.filled >= min(10, 0.5 * s.n)]  # two filled cells agree easily
+    # two columns with two filled cells agree easily, and so do two that are 0 in all rows but two
+    cols = [
+        c
+        for c in s.columns
+        if c.distinct > 1 and c.filled >= min(10, 0.5 * s.n) and s.n - max(c.counts.max(), c.missing) >= min(5, 0.1 * s.n)
+    ]
     pick = np.arange(s.n) if s.n <= MOST else np.sort(np.random.default_rng(0).choice(s.n, MOST, replace=False))
     rows = len(np.unique(s.row_keys(s.columns)[pick]))
     leader = {c.name: c.name for c in cols}

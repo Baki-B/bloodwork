@@ -33,6 +33,7 @@ Fewer false alarms
 - Patients who were seen a second day do not break the rule that a patient has one day of admission.
 - A table with only a few different rows, such as treatment and sex, no longer contradicts itself. It is a summary of groups.
 - Rows without a name are not all one person.
+- Two columns that are 0 in all rows but two are no twins.
 - A table of countries that starts in the year 1700 is not cut off there.
 - Month `01` is no code that loses its zero, and neither is a single `01` that somebody typed among many `1`.
 - No question about zeros where the next values follow closely, such as years of school.
