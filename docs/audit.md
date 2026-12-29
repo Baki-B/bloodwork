@@ -197,8 +197,8 @@ The rules were tuned while looking at this list, so it is a check and not a proo
 ## The repair code
 
 1,257 of 2,301 public tables got a finding. The repair script was run on every one of them: none crashed. Of 1,612 findings that the
-code is meant to repair, 1,606 were gone when the repaired table was tested again. What remained: a weight in kilograms here and pounds
-there, text whose letters are lost for good, two spellings that another column had told apart before, and a table that is mostly blank
+code is meant to repair, 1,607 were gone when the repaired table was tested again. What remained: a weight in kilograms here and pounds
+there, text whose letters are lost for good, a spelling that another column had told apart before, and a table that is mostly blank
 in its rows as well as in its columns. Where a value may be right after all, such as a far-off number or a row that breaks a rule, the code
 only shows the rows. Values cut off at a limit are only marked, because what lay beyond the limit cannot be brought back.
 
@@ -264,7 +264,7 @@ when they are not.
 Measured on two cores of a cloud machine, starting Python included.
 
 The tests pass with Python 3.10 to 3.14 and pandas 2.0 to 3.1. Every one of the 2,301 tables was turned into every form of the
-report in both languages without a crash or a gap in a sentence.
+report in both languages without a crash or a gap in a sentence, and so were 520 pairs of files.
 
 ## Run it yourself
 
