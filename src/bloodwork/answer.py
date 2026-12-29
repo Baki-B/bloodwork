@@ -315,7 +315,7 @@ def answer_leak(t: Target):
         if scores[m - 1] < (0.85 if m == 1 else 0.95):
             break
         if 1 - scores[m] >= 4 * max(1 - scores[m - 1], 1e-3):
-            level, strong = 2 if scores[m - 1] >= SURE else 1, [n for n, _ in ranked[:m]]
+            level, strong = max(level, 2 if scores[m - 1] >= SURE else 1), [n for n, _ in ranked[:m]]
     # written down after the outcome: the lifeboat on the Titanic, and the number of the body
     filled = {c: k for c, _ in ranked if (k := _filled_for(t, c)) is not None}
     along = [c for c, _ in ranked if c not in filled and c not in strong and any(_changes_with(t, c, x) for x in filled)]
@@ -338,6 +338,8 @@ def answer_leak(t: Target):
         "along": along,
         "late": None,
         "next": next(([c, v] for c, v in ranked if c not in found and v >= 0.7), None) if found else None,
+        "maybe": [c for c in strong if t.told[c] < SURE and not (t.is_class and t.s.by_name[c].distinct <= t.k or _amount(t, c))]
+        + [c for c, _, _ in late if _usual(t, c) >= 0 and not _amount(t, c)],
     }
     if late:
         c, k, turned = late[0]
@@ -352,6 +354,12 @@ def answer_leak(t: Target):
         sure = empty and cost >= 10 or filled and max(t.told[c] for c in filled) >= 0.85
         level = 2 if sure else max(level, 1)
     return everything[0][1], details | {"level": level}
+
+
+def _amount(t, name):
+    """Nothing in nearly all rows, and an amount for one of the answers: the refund, the days in hospital afterwards."""
+    c = t.s.by_name[name]
+    return c.distinct > 10 and t.afterwards.get(name, (0, 0.0))[1] >= 0.85
 
 
 def _there(t, name):

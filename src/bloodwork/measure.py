@@ -45,16 +45,18 @@ def measure(s: Sample, target=None, other: Sample | None = None):
 
 
 def _honest(leak, t):
-    """A strong column that the model does not miss when it is gone: the others know as much, so there is no secret in it."""
-    if not leak or leak[1]["level"] != 1:
+    """A strong column that the model does not miss when it is gone: the others know as much, so there is no secret in it. That is no
+    excuse for a column that says everything, or that has the shape of the answer, see there."""
+    if not leak or not leak[1].get("maybe"):
         return
     d = leak[1]
-    if d["filled"] or d["late"] and d["late"]["usual"] is None:  # filled in afterwards, and no symptom of one illness
-        return
-    if d["with"] - d["without"] < 3:
-        t.leaks = [c for c in t.leaks if c not in leak[1]["found"]]
-        t.perhaps = []
-        leak[1].update(level=0, found=[], strong=[], late=None)
+    sure = [c for c in d["found"] if c not in d["maybe"]]
+    rest = t.score(without=sure) if sure else d["with"]
+    if rest - d["without"] < 3:
+        t.leaks = [c for c in t.leaks if c not in d["maybe"]]
+        t.perhaps = [c for c in t.perhaps if c not in d["maybe"]]
+        late = d["late"] if d["late"] and not set(d["late"]["same"]) & set(d["maybe"]) else None
+        d.update(found=sure, strong=[c for c in d["strong"] if c in sure], late=late, without=rest, level=d["level"] if sure else 0)
 
 
 def _besides(twins, target):

@@ -2575,3 +2575,21 @@ def test_a_report_has_no_room_for_all_of_forty_columns():
 def test_two_dashes_in_one_column(tmp_path):
     d = pd.DataFrame({"place": ["18–36", "13–16", "17–20", "1", "2", "3"] * 8 + ["14-16"] * 6 + ["14–16"] * 3, "k": range(57)})
     assert set(run_step(d, "spelling_variants", tmp_path)["place"]) == {"18–36", "13–16", "17–20", "1", "2", "3", "14–16"}
+
+
+def test_a_copy_of_the_answer_is_a_leak_although_the_others_know_as_much():
+    """In a table that explains its answer well, a leak costs the test model nothing. It is one all the same."""
+    rng = np.random.default_rng(0)
+    a, b, c = rng.integers(0, 4, (3, 1500))
+    answer = np.where(a + b + c > 4, "yes", "no")
+    d = pd.DataFrame({"a": a, "b": b, "c": c, "answer": answer})
+    plain = check(d, "answer")
+    assert plain["signal"].value > 97 and not plain["answer_leak"].level
+    flips = rng.random(1500) < 0.03
+    leaks = {
+        "copy": np.where((answer == "yes") ^ flips, "x", "z"),
+        "refund": np.where((answer == "yes") ^ flips, rng.integers(1, 400, 1500), 0),
+        "sure": np.where(answer == "yes", "x", "z"),
+    }
+    for name, column in leaks.items():
+        assert check(d.assign(**{name: column}), "answer")["answer_leak"].details["found"] == [name]

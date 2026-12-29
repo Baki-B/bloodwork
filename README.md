@@ -78,18 +78,18 @@ common is not the same as harmless. They carry a `*`, and [docs/reference.md](ht
 
 ## Does it keep its promises?
 
-Faults of a known size were put into real tables, 11,417 times in all, and the report was asked to find them.
+Faults of a known size were put into real tables, 11,350 times in all, and the report was asked to find them.
 
 | | Found |
 |---|---|
 | Table and columns, in 150 tables drawn after the rules were written | 98% |
-| Answer column, in 140 benchmark sets | 75% |
+| Answer column, in 140 benchmark sets | 76% |
 | Two files | 79% |
-| Known flaws of 33 famous datasets | 64 of 66 |
+| Known flaws of 60 famous datasets | 121 of 127 |
 
 Its repair code ran on all 1,257 public tables that needed any, and more than 99% of the findings it repairs were gone afterwards.
 
-On the same 2,134 files, averaged over 27 kinds of faults, bloodwork raised a fitting alarm in 85% of the cases, deepchecks
+On the same 2,134 files, averaged over 27 kinds of faults, bloodwork raised a fitting alarm in 86% of the cases, deepchecks
 in 40%, and fg-data-profiling, the former ydata-profiling, in 31% of those it is made for. That was a home game: the faults were chosen here.
 
 [docs/audit.md](https://github.com/Baki-B/bloodwork/blob/main/docs/audit.md) has every number, and what is missed.

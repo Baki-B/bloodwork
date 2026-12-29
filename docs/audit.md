@@ -54,29 +54,29 @@ of them the report also says where the cell is missing, and it is right for 123.
 
 ### In the answer column
 
-3,070 runs in the 140 benchmark sets of [PMLB](https://github.com/EpistasisLab/pmlb) with 100 to 20,000 rows: **75% found**. The rules were
+3,087 runs in the 140 benchmark sets of [PMLB](https://github.com/EpistasisLab/pmlb) with 100 to 20,000 rows: **76% found**. The rules were
 tuned on these sets, there are no others with a known answer column to draw from. The judge of wrong answers has seen them too. How it
 does on tables that it has not seen follows below.
 
 | Fault | Found | Unrelated flags |
 |---|---|---|
-| A column that copies the answer | 0% noise: 96%; 2% noise: 96%; 10% noise: 74% | 4% |
-| A number that is only above zero for one answer | 0% noise: 97%; 2% noise: 97%; 10% noise: 55% | 3% |
-| A column that is only filled in for one answer | 0% noise: 97%; 2% noise: 97%; 10% noise: 61% | 4% |
-| A column that is only known afterwards, by its name | 30% noise: 55%; 50% noise: 38% | 4% |
+| A column that copies the answer | 0% noise: 96%; 2% noise: 96%; 10% noise: 72% | 4% |
+| A number that is only above zero for one answer | 0% noise: 97%; 2% noise: 97%; 10% noise: 55% | 5% |
+| A column that is only filled in for one answer | 0% noise: 100%; 2% noise: 100%; 10% noise: 98% | 5% |
+| A column that is only known afterwards, by its name | 30% noise: 53%; 50% noise: 38% | 6% |
 | Two columns whose sum is the answer | 100% | 7% |
 | Two columns whose product is the answer | 100% | 8% |
 | Two flags that know the answer only together | 98% | 7% |
-| Several rows per person | 3 rows each: 50%; 10 rows each: 100% | 8% |
-| An answer that drifts with the date | strongly: 89%; weakly: 22% | 6% |
-| A file sorted by the answer | 91% | 2% |
-| Equal rows with different answers | 1% of rows: 2%; 10% of rows: 100% | 21% |
-| Wrong answers | 2% of rows: 36%; 5% of rows: 49%; 10% of rows: 58% | 11% |
+| Several rows per person | 3 rows each: 46%; 10 rows each: 100% | 4% |
+| An answer that drifts with the date | strongly: 94%; weakly: 23% | 5% |
+| A file sorted by the answer | 90% | 0% |
+| Equal rows with different answers | 1% of rows: 1%; 10% of rows: 96% | 20% |
+| Wrong answers | 2% of rows: 28%; 5% of rows: 42%; 10% of rows: 49% | 11% |
 | Wrong numbers | 2% of rows: 29%; 5% of rows: 46%; 10% of rows: 61% | 11% |
-| Numbers with a slipped decimal point | 2% of rows: 88%; 5% of rows: 76% | 18% |
+| Numbers with a slipped decimal point | 2% of rows: 88%; 5% of rows: 82% | 18% |
 | A rare class | 1% of the other: 100%; 5% of the other: 100% | 10% |
-| Fewer rows | 4 per column: 100%; 8 per column: 100% | 18% |
-| Rows without an answer | 1 row: 100%; 5% of rows: 100% | 7% |
+| Fewer rows | 4 per column: 100%; 8 per column: 100% | 16% |
+| Rows without an answer | 1 row: 100%; 5% of rows: 100% | 5% |
 
 ### In two files
 
@@ -87,13 +87,13 @@ does on tables that it has not seen follows below.
 |---|---|---|
 | Training rows in the test file | 1 row: 64%; 5% of rows: 71% | 0% |
 | The same people in both files | 3 rows each: 33%; 10 rows each: 79% | 9% |
-| Training rows from the future | strongly: 90%; weakly: 27% | 4% |
+| Training rows from the future | strongly: 90%; weakly: 33% | 4% |
 | A category that training never saw | 1 row: 100%; 5% of rows: 100% | 3% |
-| A number that moved | by 0.3 standard deviations: 45%; by 1: 96% | 1% |
-| A number in another unit | 100% | 0% |
+| A number that moved | by 0.3 standard deviations: 44%; by 1: 95% | 1% |
+| A number in another unit | 96% | 1% |
 | Every number moved a little | by 0.25: 83%; by 0.5: 97% | 1% |
 | A column half blank in the test file | 98% | 0% |
-| A column missing in the test file | 100% | 4% |
+| A column missing in the test file | 100% | 5% |
 | Text where training has numbers | 100% | 2% |
 
 ## Wrong answers in tables that the judge has never seen
@@ -230,7 +230,7 @@ An error message that names the reason counts too. What a person could read out 
 | Two ways of writing a date | 80 | 100% | 28% | 0% |
 | Codes that lose their zeros | 40 | 100% | 0% | 0% |
 | Values cut off at a limit | 30 | 93% | 0% | 0% |
-| One column gives away the answer | 204 | 77% | 65% | 94% |
+| One column gives away the answer | 204 | 85% | 65% | 94% |
 | Two columns give it away together | 36 | 100% | 14% | 56% |
 | The same person in many rows | 60 | 77% | 100% | 22% |
 | An answer that drifts with time | 88 | 66% | 14% | 0% |
@@ -256,10 +256,10 @@ when they are not.
 
 | Table | Time | Memory |
 |---|---|---|
-| Titanic, 891 rows, 15 columns | 0.8 s | 0.1 GB |
-| Hotel bookings, 119,390 rows, 32 columns | 6.8 s | 0.3 GB |
-| Credit card fraud, 284,807 rows, 31 columns | 17 s | 1.4 GB |
-| Made-up numbers and words, 1,000,000 rows, 15 columns, without an answer column | 11 s | 0.9 GB |
+| Titanic, 891 rows, 15 columns | 0.7 s | 0.1 GB |
+| Hotel bookings, 119,390 rows, 32 columns | 6.4 s | 0.4 GB |
+| Credit card fraud, 284,807 rows, 31 columns | 16 s | 1.3 GB |
+| Made-up numbers and words, 1,000,000 rows, 15 columns, without an answer column | 10 s | 0.9 GB |
 
 Measured on two cores of a cloud machine, starting Python included.
 
@@ -271,8 +271,8 @@ report in both languages without a crash or a gap in a sentence.
 ```bash
 # the public datasets: see docs/reference.md, "Build it again"
 export BLOODWORK_DATA=data
-python audit/run_faults.py faults.json plain seed=2027    # 3 minutes
-python audit/run_faults.py answers.json answer pair       # 30 minutes
+python audit/run_faults.py faults.json plain seed=2027    # 7 minutes
+python audit/run_faults.py answers.json answer pair       # 30 minutes on two cores
 python audit/run_unseen.py unseen.json                    # 6 minutes
 python audit/run_repairs.py repairs.json                  # 5 minutes
 python audit/run_shifted.py                               # 2 minutes

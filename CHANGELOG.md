@@ -57,7 +57,7 @@ Fewer false alarms
 - When the answers of a table depend on sentences, a low score of the test model is no verdict: it cannot read.
 - `ckd` and `ckd` with a tab behind it are one answer. A model used to be examined on both.
 - A file that is sorted by its answer is out of range, but no longer critical: one shuffle cures it. And nobody is told to shuffle a file that is in the order of time.
-- A strong column is no answer leak when the test model hardly misses it. The smell of a mushroom tells a lot, and the other columns know the rest.
+- A strong column is no answer leak when the test model hardly misses it. The smell of a mushroom tells a lot, and the other columns know the rest. A column that says everything, or that has the shape of the answer, is one all the same.
 - Equal rows with different numbers as answers are no longer critical: two houses of the same size have different prices.
 - Where the test model scores under 75 points, it takes more to call answers wrong. Untouched tables are flagged less often now, and the Titanic of Kaggle is not one of them any more.
 - An answer that changes with the year a car was built is no longer critical: that year is no date of the sale.
