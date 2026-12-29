@@ -84,7 +84,7 @@ def number_evidence(said, y):
 
 def cautious(points):
     """Where the model knows little, unusual rows look like wrong answers. Below 75 points it takes more evidence, below 60 the most."""
-    return 0.3 * np.clip((0.75 - points) / 0.15, 0, 1)
+    return 0.4 * np.clip((0.75 - points) / 0.15, 0, 1)
 
 
 def score(evidence, kind):

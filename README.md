@@ -23,13 +23,13 @@ bloodwork your.csv --target the_column_to_predict --html
 |---|---|
 | Titanic, the copy that comes with seaborn | `alive` is the answer once more: 100 of 100 with it, 58 without. Two pairs of columns say the same thing |
 | Hotel bookings | `reservation_status` gives away the whole answer: a test model scores 100 of 100 with it and 69 without. The file is sorted by the answer: cut off the last 20% without shuffling, and 69 becomes 0. 31,994 rows are copies. One room cost 5,400 a night, the next one 510 |
+| Baseball salaries, from the textbook *An Introduction to Statistical Learning* | Seven salaries do not fit the player. The first four are errors that [two statisticians corrected in 1995](https://rdrr.io/github/bgreenwell/treemisc/man/hitters.html): 90 for a man who earned 740. The test model had said 750 |
 | Bank marketing | `duration`, the length of the sales call, sounds like something nobody knows before the call is over. 74 with it, 44 without |
 | Credit card applications | `expenditure` only exists for people who already got the card. 98 with it and its twin `share`, 47 without |
 | Bike rentals | The answer can be calculated: `cnt = registered + casual`. Asked about later days, the model drops from 82 to 65 |
+| Bee colonies | `United States` stands among the states and is their sum, so whoever adds up the column counts every colony twice |
 | Transit costs | `tunnel = length × tunnel_per` holds in 450 of 452 rows. Two do not keep it. `real_cost` has “AVG”, “MEDIAN” and “STD” between the numbers: somebody's summary rows are still in the data |
-| Senate polls | One poll ended on 1 August 1998, 30 days before it began |
-| Ames houses | A garage was built in 2207 |
-| Democracy data | “United Kingdon” stands 22 times next to “United Kingdom” |
+| Senate polls, Ames houses, democracy data | A poll ended 30 days before it began. A garage was built in 2207. “United Kingdon” stands 22 times next to “United Kingdom” |
 | Adult income, California housing, Pima diabetes | `?` for the employer, 965 house prices of exactly 500,001, 35 blood pressures of 0 |
 
 ## Points instead of adjectives

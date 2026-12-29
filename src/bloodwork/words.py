@@ -372,6 +372,7 @@ SAY = {
         "sorted_number": "Rows next to each other have similar answers. Cut off the last 20% without shuffling, and a test model drops from {a} to {b} of 100.",
         "contradictions": "{rows} rows look like another row but have a different answer. Even a perfect model stops at {p}.",
         "contradictions_number": "Equal rows have different answers. Even a perfect model explains no more than {p} of the differences.",
+        "wrong_next": "Row {i}: {a}, the model says {b}.",
         "wrong_answers": "About {pct} of the answers go against the rest of the table, more than unusual rows normally explain. In row {i} the file says {a}. A test model that never saw this row says {b}.",
         "class_balance": "{a} is the answer in {pct} of the rows. A model that always says {a} is right that often, without having learnt anything.",
         "few": "{a} has only {k} rows: too few to learn from and to be examined on.",
@@ -497,6 +498,7 @@ SAY = {
         "sorted_number": "Yan yana duran satırların cevapları birbirine yakın. Karıştırmadan son %20'yi ayırırsan deneme modelinin puanı {a} yerine {b} oluyor.",
         "contradictions": "{rows} satır başka bir satırla aynı ama cevabı farklı. Kusursuz bir model bile {p} başarıda kalır.",
         "contradictions_number": "Aynı satırların cevapları farklı. Kusursuz bir model bile farkların en çok {p} kadarını açıklar.",
+        "wrong_next": "{i}. satır: {a}, model {b} diyor.",
         "wrong_answers": "Cevapların yaklaşık {pct} kadarı tablonun geri kalanıyla çelişiyor. Sıra dışı satırlar tek başına bu kadarını açıklamaz. {i}. satırda dosya {a} diyor, o satırı hiç görmemiş deneme modeli {b}.",
         "class_balance": "Satırların {pct} kadarında cevap {a}. Hep {a} diyen bir model, hiçbir şey öğrenmeden bu kadar doğru çıkar.",
         "few": "{a} yalnızca {k} satırda var: hem öğrenmeye hem sınamaya yetmez.",
@@ -884,12 +886,14 @@ def _tell(r, lang, target):
         return text.format(rows=n(d["rows"]), p=p(d["ceiling"]))
     if t == "wrong_answers":
         a, b = d["says"][0]
-        return say[t].format(
+        first = say[t].format(
             pct=p(r.value),
             i=n(d["at"][0]),
             a=q(a) if isinstance(b, str) else a,
             b=q(b) if isinstance(b, str) else say["about"].format(v=v(b)),
         )
+        more = zip(d["at"][1:], d["says"][1:]) if not isinstance(b, str) else ()  # two classes would only take turns
+        return " ".join([first, *(say["wrong_next"].format(i=n(i), a=a, b=say["about"].format(v=v(b))) for i, (a, b) in more)])
     if t == "class_balance":
         out = [say[t].format(a=q(d["usual"]), pct=p(r.value))] if r.value >= 0.9 else []
         few = counted(say, "few", d["rows"], lang).format(a=q(d["smallest"]), k=n(d["rows"]))
