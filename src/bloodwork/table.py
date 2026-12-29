@@ -308,14 +308,18 @@ def spelling_variants(s):
         for keys in _tight(groups if not exact else ()):  # Crypto Currency and CryptoCurrency
             first = max(keys, key=lambda key: sum(n for n, _ in groups[key]))
             groups[first] += [x for key in keys if key != first for x in groups.pop(key)]
-        change = {}
-        for g in groups.values():
-            g.sort(reverse=True)
-            change |= {t: g[0][1] for _, t in g[1:]}
-        typos = _typos({k: (sum(n for n, _ in g), g[0][1]) for k, g in groups.items()})
-        slips = {t: typos[k] for k, g in groups.items() if k in typos for _, t in g}
+        styles, best, change = np.bincount([_style(t) for t in c.texts], c.counts, 3), {}, {}
+        for (
+            key,
+            g,
+        ) in groups.items():  # the most common one, without spaces that nobody sees. Of two equals the one that looks like the others
+            first = max((k, not HUMP.search(t), styles[_style(t)], t) for k, t in g)[-1]
+            best[key] = _tidy(first) if len(g) > 1 else first
+            change |= {t: best[key] for _, t in g if t != best[key]}
+        typos = _typos({key: (sum(k for k, _ in g), best[key]) for key, g in groups.items()})
+        slips = {t: typos[key] for key, g in groups.items() if key in typos for _, t in g}
         change |= slips
-        change |= {t: groups[long][0][1] for k, long in (_initials(groups) | _short(groups)).items() for _, t in groups[k]}
+        change |= {t: best[long] for key, long in (_initials(groups) | _short(groups)).items() for _, t in groups[key]}
         for t in _two_things(s, c, change) if change else ():
             del change[t]
         if change:
@@ -333,10 +337,22 @@ def spelling_variants(s):
     return len(found), {"columns": found}
 
 
+HUMP = re.compile(r"(?<=[a-z]{2})(?<!\bMac)(?<!\bVan)[A-Z]")  # DesMoines
+
+
+def _style(t):
+    """like this, Like this or LIKE THIS"""
+    return 0 if t[:1].islower() else 2 if t.isupper() and len(t) > 3 else 1
+
+
+def _tidy(t):
+    return re.sub(" {2,}", " ", t.strip())
+
+
 def _two_things(s, c, change):
     """George Town and Georgetown are two cities when the countries differ, and a TC and a tC two cars. So another column is asked, one
     that follows from this one for nearly all of its values. Capitals and spaces in longer names need no such question."""
-    place, two = {t: i for i, t in enumerate(c.texts)}, set()
+    place, two = {_tidy(t): i for i, t in enumerate(c.texts)} | {t: i for i, t in enumerate(c.texts)}, set()
     alike = lambda t: " ".join(t.split()).casefold()
     change = {t: best for t, best in change.items() if alike(t) != alike(best) or len(best) <= 3}
     for o in s.columns if change else ():
@@ -700,26 +716,27 @@ def stray_values(s):
         if scale := _scale(s, c):
             scales.append(scale)
             continue
-        ok = np.isfinite(c.values) & ~c.disguised
+        counts = np.bincount(c.codes[~summed & (c.codes >= 0)], minlength=c.distinct) if summed.any() else c.counts
+        ok = np.isfinite(c.values) & ~c.disguised & (counts > 0)
         order = np.argsort(c.values[ok])
         at = np.flatnonzero(ok)[order]
-        v, k = c.values[at], c.counts[at]
+        v, k = c.values[at], counts[at]
         if k.sum() < 30 or len(v) < 12:
             continue
         most = max(3, int(0.025 * k.sum()))
         high, low = _tail(v, k, most), _tail(-v[::-1], k[::-1], most)
         ends = (high, at[len(at) - high :][::-1], v[len(v) - high - 1]), (low, at[:low], v[min(low, len(v) - 1)])
         for up, (m, picked, following) in zip((True, False), ends):
-            if m == 1 and c.values[picked[0]] == 0 and c.counts[picked[0]] > 1:
+            if m == 1 and c.values[picked[0]] == 0 and counts[picked[0]] > 1:
                 continue  # several zeros are a matter for zero_blanks
             if m:
                 mark = np.zeros(c.distinct, bool)
                 mark[picked] = True
                 mark, following = _slips(s, c, mark, following, up)
-                often = c.counts[mark].sum() >= 30 * mark.sum()  # a value that comes thirty times is no slip
-                if mark.any() and not often and not summed[np.append(mark, False)[c.codes]].all():
-                    k = int(c.counts[mark].sum())
-                    found.append([c.name, k, float(c.values[picked[0]]), float(following), c.rows_with(mark), c.text(picked[0])])
+                rows = np.flatnonzero(np.append(mark, False)[c.codes] & ~summed)
+                if len(rows) and len(rows) < 30 * mark.sum():  # a value that comes thirty times is no slip
+                    far, show = picked[mark[picked]][0], [int(i) for i in rows[:10]]
+                    found.append([c.name, len(rows), float(c.values[far]), float(following), show, c.text(far)])
     found.sort(key=lambda f: -abs(f[2] - f[3]) / (abs(f[3]) or 1))
     k = int(summed.sum())
     return sum(f[1] for f in found + scales) + k, {"columns": found, "scales": scales, "totals": sums, "rows": k}

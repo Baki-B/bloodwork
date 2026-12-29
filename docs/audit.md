@@ -202,13 +202,14 @@ rows that are equal except for a space. Values cut off at a limit are only marke
 
 ## The test model
 
-A finding is worth what the model says it is worth, so the model has to be any good. On 75 benchmark sets it reaches 60.2
-points on average and the random forest of scikit-learn, with 300 trees on the same rows, 59.5. The typical difference is 3
+A finding is worth what the model says it is worth, so the model has to be any good. On 75 benchmark sets it reaches 61.1
+points points on average and the random forest of scikit-learn, with 300 trees on the same rows, 60.3. The typical difference is 3
+points. of scikit-learn, with 300 trees on the same rows, 59.5. The typical difference is 3
 points. It is weaker where three or more columns only count together, such as in parity games, and stronger with rare classes.
 
 ## Against other tools
 
-The same 2,160 files, untouched and faulty, were given to [deepchecks](https://github.com/deepchecks/deepchecks) 0.19.1 and to
+The same 2,134 files, untouched and faulty, were given to [deepchecks](https://github.com/deepchecks/deepchecks) 0.19.1 and to
 [fg-data-profiling](https://github.com/Data-Centric-AI-Community/fg-data-profiling) 4.20.0, the former ydata-profiling, with their default limits. A tool gets the point when an
 alarm of a fitting kind appears that the untouched file did not raise, or that names the damaged column for the first time.
 An error message that names the reason counts too. What a person could read out of a table or a chart does not.
@@ -218,34 +219,34 @@ An error message that names the reason counts too. What a person could read out 
 | A word or a code instead of a blank | 332 | 98% | 34% | 11% |
 | A nearly empty column | 80 | 95% | 78% | 88% |
 | Copied rows | 68 | 96% | 50% | 100% |
-| A number 100 times too big | 72 | 96% | 74% | 18% |
+| A number 100 times too big | 57 | 95% | 77% | 18% |
 | A column that never changes | 40 | 100% | 100% | 100% |
-| Two columns that say the same | 129 | 100% | 89% | 100% |
-| Numbers written as text | 117 | 98% | 45% | 0% |
-| One word in several spellings | 87 | 95% | 41% | 0% |
+| Two columns that say the same | 129 | 98% | 89% | 100% |
+| Numbers written as text | 112 | 98% | 44% | 0% |
+| One word in several spellings | 87 | 94% | 41% | 0% |
 | Broken letters | 48 | 100% | 0% | 0% |
 | Two ways of writing a date | 80 | 100% | 28% | 0% |
 | Codes that lose their zeros | 40 | 100% | 0% | 0% |
-| Values cut off at a limit | 36 | 92% | 0% | 0% |
-| One column gives away the answer | 204 | 81% | 65% | 94% |
+| Values cut off at a limit | 30 | 93% | 0% | 0% |
+| One column gives away the answer | 204 | 77% | 65% | 94% |
 | Two columns give it away together | 36 | 100% | 14% | 56% |
-| The same person in many rows | 60 | 78% | 100% | 22% |
-| An answer that drifts with time | 88 | 60% | 14% | 0% |
-| A file sorted by the answer | 44 | 68% | 0% | 0% |
+| The same person in many rows | 60 | 77% | 100% | 22% |
+| An answer that drifts with time | 88 | 66% | 14% | 0% |
+| A file sorted by the answer | 44 | 66% | 0% | 0% |
 | Equal rows, different answers | 64 | 41% | 62% | 0% |
-| Wrong answers | 32 | 44% | 25% | 0% |
+| Wrong answers | 32 | 38% | 25% | 0% |
 | A rare class | 33 | 97% | 0% | 79% |
 | Rows without an answer | 88 | 100% | 0% | 25% |
 | Too few rows | 49 | 94% | 0% | 0% |
 | Test rows seen in training | 60 | 62% | 20% | not made for it |
 | A category never seen before | 10 | 60% | 30% | not made for it |
-| A column that moved | 66 | 71% | 67% | not made for it |
+| A column that moved | 66 | 67% | 67% | not made for it |
 | A column blank or missing in the test file | 60 | 97% | 50% | not made for it |
 | A number that became text | 23 | 100% | 91% | not made for it |
 
 This is a home game. The faults were chosen here, and both tools do things that bloodwork does not: deepchecks also examines
 trained models, fg-data-profiling draws the distribution of every column. On untouched files they raised 1.2 and 2.7 alarms per
-file, bloodwork 1.3. Two numbers need a word. fg-data-profiling catches most leaks because it warns of a high correlation in 69
+file, bloodwork 1.2. Two numbers need a word. fg-data-profiling catches most leaks because it warns of a high correlation in 69
 of the 84 untouched files as well. And the class imbalance check of deepchecks 0.19.1 warns when the classes are balanced, not
 when they are not.
 

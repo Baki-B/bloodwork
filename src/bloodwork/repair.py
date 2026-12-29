@@ -109,9 +109,30 @@ def _namibia(r, sample):
     return [_each(lands, "COLUMN = COLUMN.fillna('NA')")] if lands else []
 
 
-def code(r, sample, target=None, gone=None, converted=False):
+def _tells(c, blank):
+    """Does this column say already where another one is blank or cut off? Whoever does not smoke has no number of cigarettes."""
+    if not 2 <= c.distinct <= 10:
+        return False
+    both = np.array([np.bincount(c.codes[w] + 1, minlength=c.distinct + 1) for w in (blank, ~blank)])
+    return both.min(0).sum() <= 0.01 * min(blank.sum(), (~blank).sum())
+
+
+def _respell(name, changes, short):
+    """Every change is written out, so that a reader can take out the one that he does not want."""
+    pairs, x = [f"{a!r}: {b!r}" for a, b, *_ in changes], f"df[{name!r}]"
+    line = f"{x} = {x}.replace({{{', '.join(pairs)}}})"
+    if len(line) <= 120 or len(pairs) == 1:
+        return line
+    rows = [f"    {p}," for p in pairs]
+    if short and len(rows) > short[0] + 3:
+        rows[short[0] :] = [f"    # {short[1].format(n=len(rows) - short[0])}"]
+    return "\n".join([f"{x} = {x}.replace({{", *rows, "})"])
+
+
+def code(r, sample, target=None, gone=None, converted=False, short=()):
     """gone: columns that an earlier step already drops, so that all steps can be run one after the other.
-    converted: an earlier step already turned "$0" into 0."""
+    converted: an earlier step already turned "$0" into 0.
+    short: how many lines of a long list are enough, and what to say about the others."""
     gone = set() if gone is None else gone
     d, t = r.details, r.test
     column = sample.by_name
@@ -134,7 +155,8 @@ def code(r, sample, target=None, gone=None, converted=False):
         keep, blank = [], {c: column[c].codes < 0 for c, _ in bad}
         for c, v in bad:  # blank in nearly the same rows as another one: one note is enough
             if v < 1 and not any((blank[k] & blank[c]).sum() >= 0.95 * max(blank[k].sum(), blank[c].sum()) for k in keep):
-                keep.append(c)
+                if not any(o.name not in blank and o.name not in gone and _tells(o, blank[c]) for o in sample.columns):
+                    keep.append(c)
         first = (
             ""
             if not keep
@@ -190,6 +212,9 @@ def code(r, sample, target=None, gone=None, converted=False):
         those = f"subset=df.columns.difference({d['ignored']!r})" if d["ignored"] else ""
         if any(c.nested for c in sample.columns):  # pandas cannot compare lists
             return f"df = df[~df.astype(str).duplicated({those})]"
+        if any(c.texts is not None and any(t != t.strip() for t in c.texts) for c in sample.columns):  # "Oslo " in the copy
+            tidy = "tidy = df.apply(lambda c: c.map(lambda x: x.strip() if isinstance(x, str) else x))"
+            return f"{tidy}\ndf = df[~tidy.duplicated({those})]"
         return f"df = df.drop_duplicates({those})"
     if t == "constant_columns":
         return drop(d["columns"])
@@ -243,21 +268,9 @@ def code(r, sample, target=None, gone=None, converted=False):
                 out.append(f"{x} = {x}.mask({x} > pd.Timestamp.now(), {x} - pd.DateOffset(years=100))")
         return "\n".join(out)
     if t == "spelling_variants":
-        out, many = [], []
-        for name, changes, _, typos in d["columns"]:
-            if len(changes) <= 8 or typos:
-                out.append(f"df[{name!r}] = df[{name!r}].replace({ {x[0]: x[1] for x in changes}!r})")
-            else:
-                many.append(name)
-        if many:
-            out.append(
-                f"for c in {many!r}:\n"
-                "    same = df[c].str.strip().str.replace(r'(?<=\\w)[\\s_\\-.]+(?=\\w)', ' ', regex=True).str.rstrip('.').str.casefold()\n"
-                "    df[c] = df[c].groupby(same).transform(lambda x: x.mode()[0])      # the most common spelling wins"
-            )
-        return "\n".join(out)
+        return "\n".join(_respell(name, changes, short) for name, changes, *_ in d["columns"])
     if t == "broken_letters":
-        few = [f"df[{f[0]!r}] = df[{f[0]!r}].replace({f[4]!r})" for f in d["columns"] if f[4]]
+        few = [_respell(f[0], list(f[4].items()), short) for f in d["columns"] if f[4]]
         many = [f[0] for f in d["columns"] if f[2] and not f[4]]
         if many:
             few += ["import re\n\n", getsource(unbreak), "", _each(many, "COLUMN = COLUMN.map(unbreak)")]
@@ -280,7 +293,7 @@ def code(r, sample, target=None, gone=None, converted=False):
         return "\n".join(
             f"df[{c + '_cut'!r}] = {side[c]} {'>=' if end == 'top' else '<='} {_plain(v)!r}"
             for c, v, _, end in d["columns"]
-            if c not in gone
+            if c not in gone and not any(o.name not in gone and o.name != c and _tells(o, column[c].numbers() == v) for o in sample.columns)
         )
     if t == "personal_data":
         whole, inside = (
@@ -308,7 +321,9 @@ def code(r, sample, target=None, gone=None, converted=False):
     if t == "class_balance":
         return "train_test_split(X, y, stratify=y)\nbalanced_accuracy_score(y_test, prediction)" if r.value >= 0.9 else ""
     if t == "unanswered_rows":
-        return f"df = df.dropna(subset=[{target!r}])"
+        c = column[target]
+        marks = [_plain(v) for v in c.values[c.disguised]] if _as_numbers(c) else [str(c.text(i)) for i in np.flatnonzero(c.disguised)]
+        return (f"df = df[~df[{target!r}].isin({marks!r})]\n" if marks else "") + f"df = df.dropna(subset=[{target!r}])"
     if t == "shared_rows":
         return (
             f"both = [c for c in train if c in test{f' and c != {target!r}' if target and not d['answered'] else ''}]\n"

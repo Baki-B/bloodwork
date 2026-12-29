@@ -2459,3 +2459,93 @@ def test_a_return_is_looked_at_first():
     report = check(d)
     assert "df.loc[[7], ['quantity']]" in report.text() and "df['age'].mask(" in report.text()
     assert "print(df.loc[[7], ['quantity']])" in report.script()
+
+
+def run_step(d, test, tmp_path, target=None):
+    """The table after the one step of the repair that belongs to this test."""
+    path = tmp_path / "t.csv"
+    d.to_csv(path, index=False)
+    report = check(path, target)
+    space = {"pd": pd, "df": pd.read_csv(path)}
+    exec(code(report[test], report.sample, target), space)
+    return space["df"]
+
+
+def test_rows_that_are_totals_are_no_outliers(tmp_path):
+    rng = np.random.default_rng(0)
+    rows = [(y, r, int(rng.integers(50, 90))) for y in range(2000, 2020) for r in ("north", "south", "east", "west")]
+    d = pd.DataFrame(rows, columns=["year", "region", "bags"])
+    d.loc[5, "bags"] = 7000
+    sums = d.groupby("year", as_index=False)["bags"].sum().assign(region="Total")
+    d = pd.concat([d, sums[d.columns]], ignore_index=True)
+    found = check(d)["stray_values"]
+    assert [f[0] for f in found.details["totals"]] == ["region"]
+    assert found.details["columns"][0][1] == 1 and found.details["columns"][0][4] == [5]  # not the total of that year as well
+    after = run_step(d, "stray_values", tmp_path)  # the row that is shown is still there when the totals are gone
+    assert "Total" not in set(after["region"]) and len(after) == 80
+
+
+def test_every_spelling_is_written_out(tmp_path):
+    towns = [
+        "Ankara",
+        "Bursa",
+        "Adana",
+        "Konya",
+        "Mersin",
+        "Samsun",
+        "Trabzon",
+        "Malatya",
+        "Kayseri",
+        "Sivas",
+        "Tokat",
+        "Ordu",
+        "Rize",
+        "Van",
+        "Bitlis",
+        "Siirt",
+    ]
+    d = pd.DataFrame({"town": towns * 6 + [t.upper() for t in towns], "k": range(16 * 7)})
+    report = check(d)
+    shown = report._steps()
+    lines = next(lines for r, _, _, lines in shown if r.test == "spelling_variants")
+    assert "and 4 more" in lines and len(lines.splitlines()) == 15  # a report has room for twelve
+    assert report.script().count("': '") == 16  # the script has them all
+    assert sorted(run_step(d, "spelling_variants", tmp_path)["town"].unique()) == sorted(towns)
+
+
+def test_the_spelling_that_wins(tmp_path):
+    """The most common one, without the spaces around it. Of two equals the one that looks like the rest of the column."""
+    d = pd.DataFrame({"job": ["clerk "] * 9 + ["clerk"] * 3 + ["Nurse", "nurse", "driver", "cook"] * 5, "k": range(32)})
+    assert set(run_step(d, "spelling_variants", tmp_path)["job"]) == {"clerk", "nurse", "driver", "cook"}
+    d = pd.DataFrame({"city": ["Des Moines", "DesMoines", "Oslo", "Rome", "Paris"] * 6, "k": range(30)})
+    assert set(run_step(d, "spelling_variants", tmp_path)["city"]) == {"Des Moines", "Oslo", "Rome", "Paris"}
+
+
+def test_a_copy_with_a_space_at_the_end(tmp_path):
+    d = pd.DataFrame(
+        {"title": [f"film {i}" for i in range(60)], "year": [1950 + i for i in range(60)], "minutes": [80 + i % 40 for i in range(60)]}
+    )
+    d = pd.concat([d, d.head(3).assign(title=d.title.head(3) + "\u00a0")], ignore_index=True)
+    assert check(d)["duplicate_rows"].details["rows"] == 3
+    assert len(run_step(d, "duplicate_rows", tmp_path)) == 60
+
+
+def test_a_note_that_another_column_holds_already(tmp_path):
+    rng = np.random.default_rng(0)
+    smokes = rng.random(300) < 0.3
+    d = pd.DataFrame(
+        {
+            "smoker": np.where(smokes, "yes", "no"),
+            "daily": np.where(smokes, rng.integers(1, 40, 300), np.nan),
+            "age": rng.integers(18, 80, 300),
+        }
+    )
+    d["shoe"] = np.where(rng.random(300) < 0.4, rng.integers(36, 47, 300), np.nan)
+    after = run_step(d, "emptiest_column", tmp_path)
+    assert list(after.columns) == ["smoker", "age", "shoe_known"]  # who smokes is known already
+
+
+def test_an_answer_that_says_unknown(tmp_path):
+    d = pd.DataFrame({"age": range(200), "class": ["a", "b", "c", "b"] * 49 + [None, "unknown", "unknown", "?"]})
+    assert check(d, "class")["unanswered_rows"].details["rows"] == 4
+    assert set(run_step(d, "unanswered_rows", tmp_path, "class")["class"]) == {"a", "b", "c"}

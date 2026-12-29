@@ -139,9 +139,10 @@ class Report:
         return reading(self.sample).removeprefix("df = ") if self.sample.told or self.sample.inside else ""
 
     def _steps(self):
-        gone = set()
+        gone, short = set(), (12, UI[self.lang]["short"])
         for r in self.findings:
-            yield r, tell(r, self.lang, self.target), why(r, self.lang), code(r, self.sample, self.target if self.usable else None, gone)
+            lines = code(r, self.sample, self.target if self.usable else None, gone, short=short)
+            yield r, tell(r, self.lang, self.target), why(r, self.lang), lines
 
     def _kept(self):
         """The rules that every row keeps, simple ones first."""
