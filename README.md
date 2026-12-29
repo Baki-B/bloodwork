@@ -94,6 +94,10 @@ in 40%, and fg-data-profiling, the former ydata-profiling, in 31% of those it is
 
 [docs/audit.md](https://github.com/Baki-B/bloodwork/blob/main/docs/audit.md) has every number, and what is missed.
 
+Other tools do other things better. [pandera](https://github.com/unionai-oss/pandera) and [Great Expectations](https://github.com/fivetran/great_expectations)
+check rules that you write yourself, each time new data come in. [cleanlab](https://github.com/cleanlab/cleanlab) looks for wrong
+answers with a model of your own, and in pictures and texts too.
+
 ## The 37 tests
 
 | Whole table | Columns | Answer column (`--target`) | Two files (`--test`) |
@@ -160,7 +164,7 @@ newer, and nothing else. Nothing leaves your computer. A million rows take about
 - [cleanlab](https://github.com/cleanlab/cleanlab) finds wrong labels with the model you already have, in images and texts too.
 - [deepchecks](https://github.com/deepchecks/deepchecks) also tests the trained model, not only the data.
 - [fg-data-profiling](https://github.com/Data-Centric-AI-Community/fg-data-profiling) describes every column, with charts, for a first look.
-- [Great Expectations](https://github.com/great-expectations/great_expectations) and [pandera](https://github.com/unionai-oss/pandera) watch
+- [Great Expectations](https://github.com/fivetran/great_expectations) and [pandera](https://github.com/unionai-oss/pandera) watch
   the rules that you write down, every day, in a pipeline.
 
 Learning from many tables what is normal is not a new idea either: Microsoft Research used it in 2019 to find errors in tables, see

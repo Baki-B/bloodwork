@@ -93,8 +93,15 @@ New
 - Dashes of every length and marks in brackets, such as `(-)`, count as blanks.
 - A negative price or number of pieces may be a refund or a return: the code shows these rows and no longer removes the values.
 
+- After a leak the report names the strongest column that is left. In the COMPAS data that is `end`, which knows most of the answer too.
+
 Repairs
 
+- Every spelling that changes is written out, so that you can take out the one that you do not want. The loop that did this before often chose another spelling than the report had said. Of two spellings that are equally common the one wins that looks like the rest of the column, spaces that nobody sees never win, and columns that share their words get the same spelling.
+- A copy of a row that differs only in a space at the end of a cell is removed too, and so is an answer that says “unknown”.
+- Rows that are totals of others are no stray values as well. The code for both at once crashed in 7 of 2,301 public tables.
+- No column `cigarettes_known` where `smoker` says the same already.
+- A report of a table with 800 columns lists the first twelve of them and leaves the others to the script.
 - Blank rows and headings are no longer counted as copies of each other.
 - The exam about later dates may know the hour, the weekday and the month, only not the day itself.
 - When a strong column is a part of a sum, the sum is named too: `count = registered + casual`.
@@ -108,6 +115,8 @@ Repairs
 - The report says that rows are counted from 0, and which line of the file that is.
 - Errors are one line that says what to do, not a traceback.
 - `--target "Chance of Admit"` finds the column `Chance of Admit ` with its hidden space, and a wrong name gets a suggestion.
+
+- The test for personal data is now called “E-mails and personal numbers”, because that is what it finds. Names and birthdays it does not see.
 
 Package
 

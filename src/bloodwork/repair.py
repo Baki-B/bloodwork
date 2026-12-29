@@ -7,11 +7,13 @@ from dataclasses import replace
 from inspect import getsource
 
 import numpy as np
+import pandas as pd
 
 from .files import stem
 from .letters import unbreak
 from .meaning import never_zero, outside
 from .names import is_naming
+from .nodata import blank_rows, names_again
 from .personal import EMAIL
 from .words import visible
 
@@ -123,6 +125,12 @@ def _tells(c, blank):
     return both.min(0).sum() <= 0.01 * min(blank.sum(), (~blank).sum())
 
 
+def _unseen(d, sample):
+    """Would pandas miss some of the copies, because one says "Oslo" and the other "Oslo "?"""
+    same = pd.DataFrame({i: c.codes for i, c in enumerate(sample.columns) if c.name not in d["ignored"]}).duplicated().to_numpy()
+    return (same & ~blank_rows(sample) & ~names_again(sample)).sum() < d["rows"]
+
+
 def _respell(name, changes, short):
     """Every change is written out, so that a reader can take out the one that he does not want."""
     pairs, x = [f"{a!r}: {b!r}" for a, b, *_ in changes], f"df[{name!r}]"
@@ -219,7 +227,7 @@ def code(r, sample, target=None, gone=None, converted=False, short=()):
         those = f"subset=df.columns.difference({d['ignored']!r})" if d["ignored"] else ""
         if any(c.nested for c in sample.columns):  # pandas cannot compare lists
             return f"df = df[~df.astype(str).duplicated({those})]"
-        if any(c.texts is not None and any(t != t.strip() for t in c.texts) for c in sample.columns):  # "Oslo " in the copy
+        if any(c.texts is not None and any(t != t.strip() for t in c.texts) for c in sample.columns) and _unseen(d, sample):
             tidy = "tidy = df.apply(lambda c: c.map(lambda x: x.strip() if isinstance(x, str) else x))"
             return f"{tidy}\ndf = df[~tidy.duplicated({those})]"
         return f"df = df.drop_duplicates({those})"
