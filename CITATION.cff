@@ -9,6 +9,6 @@ authors:
 repository-code: https://github.com/Baki-B/bloodwork
 url: https://baki-b.github.io/bloodwork/
 license: MIT
-version: 0.3.0
-date-released: 2026-12-28
+version: 0.4.0
+date-released: 2026-12-29
 keywords: [data quality, data leakage, machine learning, label errors, pandas]

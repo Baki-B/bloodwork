@@ -2,7 +2,13 @@
 
 This project follows [semantic versioning](https://semver.org). While the version starts with 0, limits and wording may still change.
 
-## Unreleased
+## 0.4.0 (2026-12-29)
+
+A search for its own mistakes, in 4,700 public files and in 200 tables that everybody knows. The most important ones first:
+
+- **Repairs that did harm.** Prices such as `$4.99` among many `0` became blanks, the versions `1.0-1` and `1.0.1` became one, and `NESTLÉ®` could lose its letters.
+- **False alarms.** 8 of 100 untouched benchmark tables are said to hold wrong answers, and no longer 11. The Titanic of Kaggle is not among them any more.
+- **Things it did not see.** Shifted rows, two units in one column, rows that are totals of others, columns that are filled in for one answer only, flags that are the answer taken apart.
 
 Reading files
 
