@@ -36,6 +36,7 @@ Fewer false alarms
 - A table with only a few different rows, such as treatment and sex, no longer contradicts itself. It is a summary of groups.
 - Rows without a name are not all one person.
 - The lifeboats 1 to 16 and A to D are names. Up to now the repair would have made blanks of the letters.
+- `-1` in a column of days is the day before the treatment and no blank.
 - Two columns that are 0 in all rows but two are no twins.
 - A table of countries that starts in the year 1700 is not cut off there.
 - Month `01` is no code that loses its zero, and neither is a single `01` that somebody typed among many `1`.

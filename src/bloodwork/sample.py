@@ -324,6 +324,8 @@ class Column:
         point = np.isin(v, list(POINT))
         whole = fine & ((v == np.round(v)) | point) & (self.counts >= 2)
         below = fine & (v < 0)
+        if {"day", "days"} & set(words(self.name)) or self.name.endswith("DY"):  # day -1 is the one before the treatment began
+            whole &= v != -1
         known = whole & (np.isin(v, list(CODES)) | point)
         for sign, mine in ((-1, known & below | whole & below & (below.sum() == 1)), (1, known & ~below)):
             size = np.floor(np.log10(np.maximum(np.abs(v), 1)))

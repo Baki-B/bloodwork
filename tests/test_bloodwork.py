@@ -1626,6 +1626,13 @@ def test_words_that_differ_in_a_space():
     assert [f[0] for f in found] == ["industry"] and found[0][1] == [["CryptoCurrency", "Crypto Currency"]]
 
 
+def test_the_day_before_the_treatment():
+    r = np.random.default_rng(23)
+    v = np.where(r.random(600) < 0.5, -1, r.integers(1, 12, 600) * 28)
+    assert not check(pd.DataFrame({"ISDY": v, "study_day": v}))["disguised_blanks"].level
+    assert check(pd.DataFrame({"ISDY": v, "weight": v}))["disguised_blanks"].details["columns"][0][0] == "weight"
+
+
 def test_nine_stands_for_no_answer():
     r = np.random.default_rng(20)
     d = pd.DataFrame(
