@@ -2611,3 +2611,9 @@ def test_the_question_about_many_columns_that_never_change():
     d = pd.DataFrame({f"f{i}": [i % 3] * 80 for i in range(24)} | {f"g{i}": [0, 1] * 40 for i in range(12)} | {"y": [0, 1, 1, 0] * 20})
     asked = check(d, "y").question()
     assert "f#" in asked and "g#" in asked
+
+
+def test_the_report_on_the_page_has_no_scroll_bar_of_its_own():
+    """The bar made the text narrower and higher, the frame grew, the bar went, and the report shook without end on some screens."""
+    page = (Path(__file__).parents[1] / "docs" / "index.html").read_text(encoding="utf-8")
+    assert 'd.documentElement.style.overflow = "hidden"' in page and "Math.ceil(d.documentElement.getBoundingClientRect().height)" in page

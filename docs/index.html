@@ -281,7 +281,10 @@ $("paper").onload = () => {
   const d = $("paper").contentDocument;
   if (!d || !d.body) return;
   d.body.style.padding = "0";
-  const fit = () => { $("paper").style.height = d.documentElement.offsetHeight + "px"; };
+  // The frame is as high as the report. A scroll bar in it would make the text narrower and so higher, the frame would grow, the bar
+  // would vanish, the text would shrink again, and all of it would shake for ever.
+  d.documentElement.style.overflow = "hidden";
+  const fit = () => { $("paper").style.height = Math.ceil(d.documentElement.getBoundingClientRect().height) + "px"; };
   new ResizeObserver(fit).observe(d.documentElement); fit();
   for (const a of d.querySelectorAll('a[href^="#"]')) a.onclick = e => { e.preventDefault(); d.getElementById(a.hash.slice(1))?.scrollIntoView({ behavior: "smooth" }); };
 };

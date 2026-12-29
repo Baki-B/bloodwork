@@ -2,6 +2,10 @@
 
 This project follows [semantic versioning](https://semver.org). While the version starts with 0, limits and wording may still change.
 
+## Unreleased
+
+- On the page the report no longer shakes. On Windows a scroll bar inside it came and went without end, depending on the size of the screen.
+
 ## 0.4.0 (2026-12-29)
 
 A search for its own mistakes, in 4,700 public files and in 200 tables that everybody knows. The most important ones first:
