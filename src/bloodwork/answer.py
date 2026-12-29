@@ -44,7 +44,9 @@ class Target:
         self.s, self.name, self.perhaps = s, name, []  # perhaps: leaks that may be nothing but strong columns
         self.column = c = s.by_name[name]
         self.rows = np.flatnonzero((c.codes >= 0) & ~np.append(c.disguised, False)[c.codes])
-        self.is_class = (not c.is_number) or c.distinct <= 2 or (c.is_whole and c.distinct <= 20 and c.distinct < 0.2 * c.n)
+        self.is_class = (
+            (not c.is_number) or c.distinct <= 2 or (c.is_whole and c.distinct <= 20 and c.distinct < 0.2 * c.n and not _hill(c))
+        )
         if self.is_class:
             y, codes = pd.factorize(c.codes[self.rows])
             self.y, self.k = y, len(codes)
@@ -232,6 +234,13 @@ class Target:
                 if fit > out.get(c.name, (0, 0))[1]:
                     out[c.name] = (int(k), float(fit), bool(inside[k] / sizes[k] > rest))
         return out
+
+
+def _hill(c):
+    """Grades from 0 to 20 are a number: 11 is about as common as 12. The numbers of 15 classes have nothing to do with their neighbours."""
+    ok = np.isfinite(c.values) & ~c.disguised
+    k = c.counts[ok][np.argsort(c.values[ok])].astype(float)
+    return len(k) > 10 and k[1:].std() > 0 and k[:-1].std() > 0 and np.corrcoef(k[1:], k[:-1])[0, 1] >= 0.5
 
 
 def _cut(x, ok, parts):
@@ -493,7 +502,11 @@ def time_order(t):
     chance = np.random.default_rng(4).random(len(t.rows))
     how = {"without": [best[1]], "seeing": [(best[1], "part")]}  # it may know the hour and the weekday, but not the day itself
     mixed, later = t.score(order=chance, **how), t.score(order=best[2], **how)
-    return max(0.0, mixed - later), {"column": best[1], "mixed": mixed, "later": later}
+    c = t.s.by_name[best[1]]
+    years = bool(
+        c.dates is None and np.nanmax(c.values) <= 2200
+    )  # the year in which a car was built is a part of the car, and no date of the sale
+    return max(0.0, mixed - later), {"column": best[1], "mixed": mixed, "later": later, "years": years}
 
 
 def same_group(t):

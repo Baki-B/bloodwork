@@ -53,6 +53,7 @@ New
 - Pieces below zero are reported when they are few: they may have been sent back.
 - Rows that are totals of others are found, such as `Total` in the last line of a spreadsheet, `Both sexes` next to `Female` and `Male`, or `United States` among the states. The numbers prove it and not the name, for Total is also an oil company.
 - Rows that are completely blank, and rows that hold the names of the columns once more: signs of files that were put together. The script removes both and the columns are numbers again.
+- A `9` next to answers from 1 to 5 stands for "no answer", as in many surveys.
 - `-9.99` and `-0.99` are codes for blanks, as in the measurements of carbon dioxide on Mauna Loa.
 - `NA` among codes of countries is Namibia, among those of continents North America, and pandas reads it as a blank. Excel: `25-Jun` among other texts was `6-25` once, and `2-Sep` the gene SEPT2.
 - `--ignore duplicate_rows` accepts a finding that you have looked at, so that `--strict` can pass.

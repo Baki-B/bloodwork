@@ -31,7 +31,7 @@ the 192 benchmark files the rows are sorted by the answer, and that still spoils
 |---|---|
 | Empty cells | more than in 9 of 10 public datasets (14%), or rows that are completely blank |
 | Emptiest column * | over 50% blank. Past half, most of a filled column is invented |
-| Disguised blanks | `?`, `n.a.`, `unknown` and their relatives in ten languages, also with a space around them. -999, 99, 98, -9.99 and other survey codes when they repeat and stand far away from all other values. Dates such as 1900-01-01 when they repeat and lie years away from the rest. Critical when numbers that mean "no value" make up 5% of a column |
+| Disguised blanks | `?`, `n.a.`, `unknown` and their relatives in ten languages, also with a space around them. -999, 99, 98, -9.99 and other survey codes when they repeat and stand far away from all other values, and a 9 next to answers from 1 to 5. Dates such as 1900-01-01 when they repeat and lie years away from the rest. Critical when numbers that mean "no value" make up 5% of a column |
 | Suspicious zeros | two or more zeros in a column where every other value starts far above zero. The repair removes them only where nothing can be 0, such as a height or a blood pressure, and asks about the others |
 | Repeated rows * | when there are more than twice as many equal rows as coincidence explains, see below. Critical from 5%, unless the rows have numbers of their own and there is no answer column |
 

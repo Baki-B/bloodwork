@@ -44,7 +44,7 @@ def disguised_blanks(s):
             most = np.max(c.values[~c.disguised & np.isfinite(c.values)], initial=0)
             # 99999 next to 41310 may be the largest number that fits: "as much or more". 999 next to 87 is none, nor are 98 and 99
             codes = [i for i in marks if np.isfinite(c.values[i])]
-            limit = [str(c.text(i)) for i in codes if c.values[i] == 10 ** len(f"{most:.0f}") - 1 and len(codes) == 1]
+            limit = [str(c.text(i)) for i in codes if 9 < c.values[i] == 10 ** len(f"{most:.0f}") - 1 and len(codes) == 1]
             found.append([c.name, str(c.text(marks[0])), k, [str(c.text(i)) for i in marks], bool(polluted), limit])
     found.sort(key=lambda f: -f[2])
     return share(sum(f[2] for f in found), s.n * len(s.columns)), {"columns": found}
@@ -71,7 +71,10 @@ def zero_blanks(s):
         kind = (kind_of(c) or [None])[0]
         year = kind == "year" and up[0] >= 1000 and up[-1] <= 2100  # renovated in the year 0: never
         far = up[0] > max((0.05 if kind == "money" else 0.1) * median, step) and up[0] >= 4 * usual
-        if zeros >= 2 and (year or far and zeros < 0.6 * c.filled):
+        lone = (
+            up[0] > max(0.02 * median, step) and up[0] >= 30 * usual > 0 and zeros < 0.3 * c.filled
+        )  # behind it one value after the other
+        if zeros >= 2 and (year or far and zeros < 0.6 * c.filled or lone):
             found.append([c.name, zeros, float(up[0])])
     found.sort(key=lambda f: -f[1])
     return share(sum(f[1] for f in found), s.n * len(s.columns)), {"columns": found}

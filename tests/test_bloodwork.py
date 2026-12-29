@@ -1437,7 +1437,9 @@ def test_zeros_among_prices_and_years():
         {"price": r.gamma(3, 50, 3000).round() + 10, "yr_renovated": np.where(r.random(3000) < 0.95, 0, r.integers(1950, 2015, 3000))}
     )
     d.loc[:6, "price"] = 0
-    assert [f[0] for f in check(d)["zero_blanks"].details["columns"]] == ["yr_renovated", "price"]
+    d["seen"] = r.uniform(0.0036, 0.3, 3000)  # the share of the shelf that a product takes: 0 in no shop that sells it
+    d.loc[r.choice(3000, 150, replace=False), "seen"] = 0
+    assert [f[0] for f in check(d)["zero_blanks"].details["columns"]] == ["yr_renovated", "seen", "price"]
 
 
 def test_one_question_for_columns_that_are_named_alike():
@@ -1564,6 +1566,43 @@ def test_a_file_of_words_without_names(tmp_path):
     d.columns = ["age", "node", "side", "grade", "group"]
     d.to_csv(tmp_path / "t.csv", index=False)
     assert not check(tmp_path / "t.csv").sample.unnamed
+
+
+def test_nine_stands_for_no_answer():
+    r = np.random.default_rng(20)
+    d = pd.DataFrame(
+        {
+            "educ": r.choice([1, 2, 3, 4, 5, 9], 900, p=[0.2, 0.2, 0.2, 0.2, 0.18, 0.02]),
+            "smokes": r.choice([1, 2, 7, 9], 900, p=[0.4, 0.57, 0.01, 0.02]),
+        }
+    )
+    d["children"] = r.choice([0, 1, 2, 3, 9], 900, p=[0.4, 0.3, 0.2, 0.09, 0.01])  # large families exist
+    d["store_id"] = r.choice([1, 2, 3, 9], 900)
+    assert [f[0] for f in check(d)["disguised_blanks"].details["columns"]] in (["smokes", "educ"], ["educ", "smokes"])
+
+
+def test_grades_are_a_number_and_a_year_is_no_date_of_sale():
+    r = np.random.default_rng(21)
+    skill = r.normal(size=900)
+    d = pd.DataFrame(
+        {
+            "a": skill + r.normal(0, 0.5, 900),
+            "b": r.normal(size=900),
+            "grade": np.clip((11 + 3 * skill + r.normal(0, 1, 900)).round(), 0, 20),
+        }
+    )
+    assert check(d, "grade")["signal"].details is not None and "class_balance" not in {x.test for x in check(d, "grade").results}
+    built = r.integers(1995, 2020, 900)
+    car = pd.DataFrame(
+        {
+            "Year": built,
+            "km": (2021 - built) * 10 + r.integers(1, 200, 900),
+            "price": (1.2 ** (built - 1995) * 100 * r.uniform(0.8, 1.2, 900)).round(),
+        }
+    )
+    assert check(car, "price")["time_order"].level == 1
+    car["Year"] = pd.to_datetime(car["Year"].astype(str) + "-05-01").dt.strftime("%Y-%m-%d")
+    assert check(car, "price")["time_order"].level == 2
 
 
 def test_codes_for_blanks_with_a_decimal_point():

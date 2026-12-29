@@ -159,7 +159,7 @@ def _judge(test, v, d, p90):
     if test in ("answer_leak", "class_balance"):
         return d["level"], 0.9 if test == "class_balance" else None
     if test in ("same_group", "time_order"):  # points lost in an honest exam
-        return _steps(v, 10, 25), 10
+        return _steps(v, 10, None if d.get("years") else 25), 10
     if test in ("shared_groups", "time_overlap"):  # as bad as the points it hides
         return (CRITICAL if d["loss"] >= 25 and v >= 0.2 else HIGH) if v > 0.05 else NORMAL, 0.05
     if test == "told_apart":

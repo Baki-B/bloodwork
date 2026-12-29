@@ -352,6 +352,20 @@ class Column:
                         | (v <= -66)
                     )
                 self.disguised |= group & far
+        # 1 to 5, and 9 for "no answer", often with 7 or 8 for "refused" beside it
+        ok = np.isfinite(v) & ~self.disguised
+        choice, nine = ok & (v <= 6), ok & np.isin(v, (7, 8, 9))
+        if 2 <= choice.sum() <= 6 and (choice | nine)[ok].all() and not is_naming(self.name):
+            some, k = np.sort(v[choice]), self.counts
+            row = (some == np.arange(1, len(some) + 1)).all()
+            if (
+                row
+                and k[ok & (v == 9)].sum() >= 2
+                and v[nine].min() - some[-1] >= 3
+                and k[nine].sum() <= 0.3 * k[ok].sum()
+                and k[ok].sum() >= 50
+            ):
+                self.disguised |= nine
 
     @property
     def distinct(self):
