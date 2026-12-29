@@ -13,6 +13,10 @@ def unbreak(text):
     half = "\x7f-\x9fƒˆ˜"  # what stands there when only half of the way back is done
     others, signs = "\u0400-\u06ff\u0900-\u11ff\u3000-\ud7ff\uf900-\ufaff\uff00-\uffef", "\u0900-\u11ff\u3000-\ud7ff"
     windows, mac, clean = ("cp1252", "utf-8"), ("mac_roman", "utf-8"), text
+    if isinstance(text, str):  # the last byte of a closing quotation mark is often lost, and that of an à becomes a plain space
+        text = re.sub("â€(?![\x80-\xbf€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ])", "â€\x9d", text)
+        text = re.sub("(?<![A-ZÀ-Þ])Ã (?= |$)", "Ã\xa0", text)
+        text = re.sub("(?<![A-ZÀ-Þ])Ã (?=[a-z0-9]|[A-Z][a-z])", "Ã\xa0 ", text)
     for _ in range(3):
         for steps in ([windows], [mac], [("cp1252", "mac_roman"), windows]):
             now = text

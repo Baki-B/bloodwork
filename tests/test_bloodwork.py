@@ -1104,7 +1104,9 @@ BROKEN = {
 
 
 # Nothing is wrong with these, though the letters would fit another alphabet by chance: l’éclat and an Armenian letter
-FINE = """Güney|POSPÍŠIL|plain|naïve “quote”|東京|½ × 3 √2|Łódź|l’éclat|Théâtre|CAFÉ’S|NESTLÉ®|CAFFÈ™|BEYONCÉ’s|groß…|Spaß“|Paris–Évry|MALMÖ–LUND
+BROKEN |= {"He said â€œno.â€": "He said “no.”", "5â€ pipe": "5” pipe", "voilÃ  tout": "voilà tout", "dÃ©jÃ vu": "déjà vu"}
+BROKEN |= {"CafÃ© Ã Paris": "Café à Paris", "l'accÃ¨s Ã l'eau": "l'accès à l'eau", "cittÃ ": "città"}
+FINE = """MANHÃ DE SOL|IRMÃ |LÃ NATURAL|XÃ hội|Güney|POSPÍŠIL|plain|naïve “quote”|東京|½ × 3 √2|Łódź|l’éclat|Théâtre|CAFÉ’S|NESTLÉ®|CAFFÈ™|BEYONCÉ’s|groß…|Spaß“|Paris–Évry|MALMÖ–LUND
 C’è|qu’à|L’Étoile|Kanapéágy|officials…\xa0|Ñ–|—à|Ü”|5×±2""".replace("\n", "|").split("|")
 
 

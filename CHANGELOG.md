@@ -33,6 +33,7 @@ Fewer false alarms
 - Patients who were seen a second day do not break the rule that a patient has one day of admission.
 - A table with only a few different rows, such as treatment and sex, no longer contradicts itself. It is a summary of groups.
 - Rows without a name are not all one person.
+- A table of countries that starts in the year 1700 is not cut off there.
 - Month `01` is no code that loses its zero, and neither is a single `01` that somebody typed among many `1`.
 - No question about zeros where the next values follow closely, such as years of school.
 - A file that is sorted by its answer is out of range, but no longer critical: one shuffle cures it. And nobody is told to shuffle a file that is in the order of time.
@@ -54,6 +55,7 @@ New
 - `--ignore duplicate_rows` accepts a finding that you have looked at, so that `--strict` can pass.
 - Months without a day (`2024-12`, `Dec 2024`, `Dec-24`, `12/2024`), days as `20241231` and years as `82` are time as well.
 - `M` and `F` next to `Male` and `Female`, `Y` and `N` next to `Yes` and `No`.
+- Quotation marks that lost their last byte, as in `â€œnoâ€`, and `voilÃ ` with a plain space at its end.
 - Letters that were broken on a Mac: `don‚Äôt`, `don‰Ûªt` and `BeyoncÌ©` are found and repaired, not only `donâ€™t`.
 - Dashes of every length and marks in brackets, such as `(-)`, count as blanks.
 - A negative price or number of pieces may be a refund or a return: the code shows these rows and no longer removes the values.

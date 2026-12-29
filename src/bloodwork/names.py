@@ -27,6 +27,18 @@ PLAIN = set(
 )
 
 
+CALENDAR = set(
+    "year yr quarter month week weekday day hour minute jahr monat woche stunde annee année mois semaine jour heure ano año mes semana dia día hora "
+    "anno mese giorno yıl yil ay hafta gün gun saat dakika".split()
+)
+
+
+def is_time(name):
+    """Year, birth_month and "Day of birth" say when. A price per day does not."""
+    w = words(name)
+    return bool(w and CALENDAR & {w[0], w[-1]} and "per" not in w)
+
+
 def is_naming(name):
     """customer_id, "Order No" and zip: the numbers in such a column are names. Nobody averages them."""
     w = words(name)

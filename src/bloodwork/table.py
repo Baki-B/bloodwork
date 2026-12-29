@@ -10,7 +10,7 @@ import pandas as pd
 from .dates import MONTHS
 from .letters import unbreak
 from .meaning import impossible_values
-from .names import is_naming, words
+from .names import is_naming, is_time, words
 from .nodata import blank_rows, names_again, totals
 from .personal import EMAIL, kind_of
 from .rules import broken_rules
@@ -396,10 +396,6 @@ def broken_letters(s):
     return len(found), {"columns": found}
 
 
-CALENDAR = {"month", "day", "hour", "minute", "min", "second", "sec", "week", "weekday", "mois", "jour", "heure", "monat", "tag", "stunde"}
-CALENDAR |= {"mes", "dia", "hora", "mese", "giorno", "ora", "ay", "gün", "gun", "saat", "dakika", "hafta", "mm", "dd", "hh"}
-
-
 def codes_as_numbers(s):
     """06100 becomes 6100 and a 19-digit number loses its last digits. Only the text shows it, so this looks at the text."""
     found = []
@@ -408,7 +404,7 @@ def codes_as_numbers(s):
             continue  # with a word in it, pandas keeps the column as text
         led = [i for i, t in enumerate(c.texts) if t[0] == "0" and len(t) > 1 and t.isdigit()]
         zeros = str(c.texts[led[0]]) if led else None
-        if led and c.values.max() < 60 and CALENDAR & set(words(c.name)):
+        if led and c.values.max() < 60 and is_time(c.name):
             continue  # month 01 is no other month than 1
         if led and c.counts[led].sum() <= max(1, 0.01 * c.filled) and {str(int(c.texts[i])) for i in led} <= set(c.texts):
             continue  # a single 01 among many 1: somebody typed a number
@@ -644,8 +640,8 @@ def capped_values(s):
     """House prices of exactly 500,001, a thousand times. Whatever was above the limit was written down as the limit."""
     found = []
     for c in s.columns:
-        if not c.is_number or c.is_label or c.distinct < 40 or c.is_whole and is_naming(c.name):
-            continue
+        if not c.is_number or c.is_label or c.distinct < 40 or c.is_whole and (is_naming(c.name) or is_time(c.name)):
+            continue  # every country starts in 1700: that is where the records begin
         ok = np.isfinite(c.values) & ~c.disguised
         order = np.argsort(c.values[ok])
         v, k = c.values[ok][order], c.counts[ok][order]

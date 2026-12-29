@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .names import is_naming, words
+from .names import is_naming, is_time
 
 CERTAIN = (
     "grand total",
@@ -28,7 +28,6 @@ LABELS = {
     for write in (str, str.upper, str.title, str.capitalize)
     for end in ("", ":")
 }
-TIME = {"year", "yr", "quarter", "month", "week", "day", "jahr", "annee", "année", "ano", "año", "anno", "yıl", "yil", "ay"}
 
 
 def blank_rows(s):
@@ -50,7 +49,7 @@ def totals(s):
 
     Returns the columns with such a word, [name, word, how many, "sum" or "mean", rows], and a mark for each row of the table."""
     found, all_ = [], np.zeros(s.n, bool)
-    numbers = [c for c in s.columns if c.is_number and not c.is_label and not is_naming(c.name) and not TIME & set(words(c.name))][:40]
+    numbers = [c for c in s.columns if c.is_number and not c.is_label and not is_naming(c.name) and not is_time(c.name)][:40]
     if s.n < 4 or not numbers:
         return found, all_
     keys = [k for k in s.columns if not k.is_label and k not in numbers]
