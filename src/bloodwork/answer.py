@@ -313,6 +313,9 @@ def answer_leak(t: Target):
             "with": t.score(),
             "without": t.score(without=found),
         }
+        empty = details["blank"] or how == "afterwards" and details["usual"] is None
+        if empty and details["with"] - details["without"] >= 10:  # the lifeboat of the Titanic: somebody wrote it down afterwards
+            level = 2
     return everything[0][1], details | {"found": found, "level": level, "how": how}
 
 

@@ -9,7 +9,8 @@ import numpy as np
 import pandas as pd
 
 from .dates import Dates, looks_like_dates
-from .names import is_naming
+from .meaning import KINDS
+from .names import is_naming, words
 
 # What pandas turns into NaN by itself. Anything else that means "no value" is a disguised blank.
 BLANK = {
@@ -130,6 +131,8 @@ UNITS = set(
 MONEY = set("usd eur gbp try tl dollar euro lira".split())
 SIZES = {"k", "m", "mn", "mio", "b", "bn", "million", "billion"}  # €1.2M next to €900K
 GROUPED = re.compile(r"-?\d{1,3}(['\s\u00a0\u202f]\d{3})+([.,]\d+)?")  # 1'200'000 and 1 200 000, but 5'4 is a height
+BOAT = re.compile(r"(?!.{9})(?:\d{1,3}|[A-Za-z])(?:[ /-]?(?:\d{1,3}|[A-Za-z])(?![A-Za-z]))*")
+MEASURED = {w for announced, *_ in KINDS.values() for w in announced.split()}
 CODED = re.compile(r"(?=.*\d)[^\W_]{0,6}[-_./ ]?[\w.\-/]{1,12}")  # A12, 16b, v1, 2.x, 1.2.3
 CAPITALS = re.compile(r"[A-Z0-9]{2,5}")
 EXACT = 2.0**53  # above this, two different whole numbers can be the same float
@@ -219,6 +222,15 @@ class Column:
         if self.is_number and len(odd) and (is_naming(self.name) or re.search(r"version|release|sku", self.name, re.I)):
             # A12 among the numbers of a column "code" is a code like the others, and no number at all
             self.is_number = sum(bool(CODED.fullmatch(self.texts[i])) for i in odd) < 0.5 * len(odd)
+        elif (
+            self.is_number
+            and len(odd) >= 3
+            and plain.sum() <= 60
+            and not (self.values[plain] % 1).any()
+            and not MEASURED & set(words(self.name))
+        ):
+            # the lifeboats 1 to 16 and A to D: no numbers either. But in an age, M is a slip
+            self.is_number = sum(bool(BOAT.fullmatch(self.texts[i])) for i in odd) < 0.8 * len(odd)
         if self.is_number:
             self.strangers = [str(self.texts[i]) for i in odd[np.argsort(-self.counts[odd])]]
         elif real and not self.dates:

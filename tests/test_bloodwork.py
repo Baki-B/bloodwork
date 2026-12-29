@@ -1397,6 +1397,20 @@ def test_rows_without_a_name_are_not_one_person():
     assert "same_group" not in {x.test for x in check(d, "result").findings}
 
 
+def test_lifeboats_are_no_numbers():
+    r = np.random.default_rng(14)
+    boat = r.choice([*map(str, range(1, 17))] * 6 + ["A", "B", "C", "D", "C D", "13 15"], 500).astype(object)
+    boat[r.random(500) < 0.5] = None
+    d = pd.DataFrame({"boat": boat, "x": r.normal(size=500)})
+    assert not check(d)["mixed_columns"].level and not check(d).sample.by_name["boat"].is_number
+    assert check(d.rename(columns={"boat": "age"}))["mixed_columns"].details["columns"][0][:2] == ["age", "strangers"]
+    # written down afterwards: only those who were saved have a boat
+    d["saved"] = np.where(d["boat"].notna(), 1, 0)
+    d.loc[r.choice(500, 30, replace=False), "saved"] = 1
+    leak = check(d.assign(z=r.normal(size=500)), "saved")["answer_leak"]
+    assert leak.level == 2 and leak.details["found"] == ["boat"]
+
+
 def test_month_01_is_no_code(tmp_path):
     def found(texts):
         pd.DataFrame(texts | {"x": range(200)}).to_csv(tmp_path / "t.csv", index=False)

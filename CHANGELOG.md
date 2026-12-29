@@ -33,6 +33,7 @@ Fewer false alarms
 - Patients who were seen a second day do not break the rule that a patient has one day of admission.
 - A table with only a few different rows, such as treatment and sex, no longer contradicts itself. It is a summary of groups.
 - Rows without a name are not all one person.
+- The lifeboats 1 to 16 and A to D are names. Up to now the repair would have made blanks of the letters.
 - Two columns that are 0 in all rows but two are no twins.
 - A table of countries that starts in the year 1700 is not cut off there.
 - Month `01` is no code that loses its zero, and neither is a single `01` that somebody typed among many `1`.
@@ -46,7 +47,7 @@ New
 
 - Two units in one column of numbers are noticed although nothing says so: “189 of 1,600 values in glucose look like the others divided by 18” are mmol/l among mg/dl. When all of them come from one clinic, the report names it.
 - The test model knows the hour, the weekday and the month of a date, so energy, traffic and sales get the points they deserve. It says so when there are sentences that it cannot read.
-- A grade that was cut from the points is an answer leak in small tables too.
+- A grade that was cut from the points is an answer leak in small tables too. And a column that is only filled in for one of the answers is critical when the test model needs it, like the lifeboat of the Titanic.
 - `2/23/37` is 1937, and pandas takes it for 2037. The report says so and the script turns it back. A film that was released in 2046 is an impossible value, as is a launch in 2918.
 - Pieces below zero are reported when they are few: they may have been sent back.
 - Rows that are totals of others are found, such as `Total` in the last line of a spreadsheet, `Both sexes` next to `Female` and `Male`, or `United States` among the states. The numbers prove it and not the name, for Total is also an oil company.
