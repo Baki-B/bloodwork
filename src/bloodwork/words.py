@@ -374,6 +374,8 @@ SAY = {
         "with": "A test model scores {a} of 100 with it and {b} without it.",
         "with_many": "A test model scores {a} of 100 with them and {b} without them.",
         "formula": "The answer can be calculated: {v}.",
+        "any_of": "The answer is {nearly}{v} as soon as one of these is set: {list}.",
+        "nearly": ["nearly always ", ""],
         "together": "{a} and {b} do not know the answer alone, together they do.",
         "same_group": "{c} has {n} different values, each in about {k} rows. A test model scores {a} of 100 on values it has met before and {b} on new ones.",
         "time_order": "The answer changes along {c}. In a shuffled exam a test model scores {a} of 100, asked about later dates it scores {b}.",
@@ -508,6 +510,8 @@ SAY = {
         "with": "Deneme modeli bununla 100 üzerinden {a}, bunsuz {b} puan alıyor.",
         "with_many": "Deneme modeli bunlarla 100 üzerinden {a}, bunlarsız {b} puan alıyor.",
         "formula": "Cevap hesaplanabiliyor: {v}.",
+        "any_of": "Şunlardan biri işaretliyse cevap {nearly}{v}: {list}.",
+        "nearly": ["neredeyse her zaman ", ""],
         "together": "{a} ve {b} cevabı tek başına bilmiyor, ikisi birlikte biliyor.",
         "same_group": "{c} sütununda {n} farklı değer var, her biri yaklaşık {k} satırda geçiyor. Deneme modeli daha önce gördüğü değerlerde 100 üzerinden {a}, ilk kez gördüklerinde {b} puan alıyor.",
         "time_order": "Cevap {c} boyunca değişiyor. Deneme modeli karıştırılmış sınavda 100 üzerinden {a}, sonraki tarihler sorulunca {b} puan alıyor.",
@@ -910,6 +914,11 @@ def _tell(r, lang, target):
     if t == "formula_leak":
         if "weights" in d:
             return say["formula"].format(v=formula(d, target, lang)) + exam()
+        if d["how"] == "any":
+            return (
+                say["any_of"].format(v=q(d["answer"]), list=some(d["columns"]).replace("; ", ", "), nearly=say["nearly"][d["exact"]])
+                + exam()
+            )
         return say["together"].format(a=d["columns"][0], b=d["columns"][1]) + exam()
     if t == "same_group":
         return say[t].format(

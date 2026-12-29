@@ -61,6 +61,8 @@ New
 
 - **Shifted rows.** Row 10,472 of the well-known Google Play data has no category, so all that follows stands one column too far left: a rating of 19, a price of “Everyone”. bloodwork names the row and the column, puts it right for all other tests, and writes the code for it. Rows with fewer cells than the others are reported even when nobody can say where the cell is missing. Pandas says nothing about them.
 - **Columns that are filled in for one answer only**, however many there are and however few rows they cover: the number of the body next to the lifeboat on the Titanic, and 13 columns about the next crime in the COMPAS data.
+- Flags that are the answer taken apart: a machine has failed as soon as one of its kinds of failure is set, though none of them says much alone.
+- `2,50,000` is a number, written the Indian way. A first line that only counts the columns, `0,1,2,3`, is left out. And 118 of 100 students cannot graduate.
 - An id that gives away the answer. In a well-known collection of fake news all ids up to 5,276 are real.
 - Two units in one column of numbers are noticed although nothing says so: “189 of 1,600 values in glucose look like the others divided by 18” are mmol/l among mg/dl. When all of them come from one clinic, the report names it.
 - The test model knows the hour, the weekday and the month of a date, so energy, traffic and sales get the points they deserve. It says so when there are sentences that it cannot read.

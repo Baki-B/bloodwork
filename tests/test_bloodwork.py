@@ -1854,6 +1854,19 @@ def test_columns_about_what_came_later():
     assert not check(d, "again")["answer_leak"].level
 
 
+def test_an_answer_taken_apart():
+    rng = np.random.default_rng(7)
+    d = pd.DataFrame(rng.random((4000, 3)), columns=["heat", "speed", "wear"])
+    for name, share in (("tool", 0.01), ("power", 0.015), ("strain", 0.012), ("chance", 0.01)):
+        d[name] = (rng.random(4000) < share).astype(int)
+    d["failure"] = d[["tool", "power", "strain"]].max(axis=1)
+    r = check(d, "failure")["formula_leak"]
+    assert r.level == 2 and set(r.details["found"]) == {"tool", "power", "strain"} and r.details["with"] - r.details["without"] > 50
+    assert "The answer is “1” as soon as one of these is set: power, strain, tool." in " ".join(check(d, "failure").text().split())
+    d["failure"] = d["failure"].where(rng.random(4000) < 0.5, (rng.random(4000) < 0.05).astype(int))  # they often come together, no more
+    assert not check(d, "failure")["formula_leak"].level
+
+
 def test_an_id_that_gives_away_the_answer():
     rng = np.random.default_rng(4)
     d = pd.DataFrame({"id": rng.permutation(10000)[:3000], "x": rng.random(3000)})

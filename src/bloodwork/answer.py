@@ -382,7 +382,7 @@ def _changes_with(t, name, other):
 def formula_leak(t: Target):
     """casual + registered = total. No column knows the answer alone, together they add up to it."""
     if t.is_class:
-        return _pair_leak(t)
+        return _any_of(t) or _pair_leak(t)
     cols = [c for c in t.others if c.is_number and not c.is_label and c.distinct > 2]
     cols = sorted(cols, key=lambda c: -t.told[c.name])
     # a strong part belongs to the sum, but a copy of the answer would hide it
@@ -453,6 +453,33 @@ def _fit(A, b, half):
     with np.errstate(over="ignore"):
         weights = np.r_[w[:-1] / sd / size, w[-1] - (mean / sd * w[:-1]).sum()] * tall
     return 1 - off / max(((b[z] - b[z].mean()) ** 2).sum(), 1e-300), weights
+
+
+def _any_of(t):
+    """A machine has failed as soon as one of the kinds of failure is set. Such flags are the answer taken apart, and none of them says
+    much alone."""
+    if t.k != 2:
+        return None
+    k = int(np.bincount(t.y).argmin())
+    mine, sets = t.y == k, {}
+    for c in t.others:
+        if c.name in t.leaks or c.is_label or c.distinct > 20:
+            continue
+        on = t.s.by_name[c.name].codes[t.rows] != _usual(t, c.name)
+        if on.sum() >= 5 and on.mean() <= 0.5 and mine[on].mean() >= 0.95:
+            sets[c.name] = on
+    names, covered = [], np.zeros(len(mine), bool)
+    while sets:  # the one that adds most comes first
+        best = max(sets, key=lambda c: (sets[c] & ~covered).sum())
+        if (sets[best] & ~covered).sum() < 0.01 * mine.sum():
+            break
+        covered |= sets.pop(best)
+        names.append(best)
+    if len(names) < 2 or covered[mine].mean() < 0.9 or mine[covered].mean() < 0.95:
+        return None
+    exact = bool((covered <= mine).all())
+    more = {"with": t.score(), "without": t.score(without=names)}
+    return 1, {"columns": names, "found": names, "how": "any", "answer": t.labels[k], "exact": exact} | more
 
 
 def _pair_leak(t):
