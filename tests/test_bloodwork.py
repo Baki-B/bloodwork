@@ -1640,6 +1640,19 @@ def test_numbers_that_are_blank_in_the_same_rows_are_no_twins():
     assert not check(d)["twin_columns"].level
 
 
+def test_a_symptom_of_one_illness_is_no_leak():
+    r = np.random.default_rng(25)
+    ill = r.integers(0, 4, 800)
+    d = pd.DataFrame(
+        {f"x{i}": (ill == i) * 3 + r.normal(0, 0.6, 800) for i in range(4)} | {"spots": np.where(ill == 2, r.integers(1, 5, 800), 0)}
+    )
+    d["illness"] = [f"illness {i}" for i in ill]
+    leak = check(d, "illness")["answer_leak"]
+    assert not leak.level and leak.details["with"] - leak.details["without"] < 3
+    d["report"] = np.where(ill == 2, r.integers(1, 5, 800), np.nan)  # only written for one of them
+    assert check(d.drop(columns="spots"), "illness")["answer_leak"].level
+
+
 def test_nine_stands_for_no_answer():
     r = np.random.default_rng(20)
     d = pd.DataFrame(

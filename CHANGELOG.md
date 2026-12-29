@@ -44,6 +44,8 @@ Fewer false alarms
 - No question about zeros where the next values follow closely, such as years of school.
 - A file that is sorted by its answer is out of range, but no longer critical: one shuffle cures it. And nobody is told to shuffle a file that is in the order of time.
 - A strong column is no answer leak when the test model hardly misses it. The smell of a mushroom tells a lot, and the other columns know the rest.
+- Equal rows with different numbers as answers are no longer critical: two houses of the same size have different prices.
+- Where the test model scores under 75 points, it takes more to call answers wrong. Untouched tables are flagged less often now, and the Titanic of Kaggle is not one of them any more.
 - An answer that changes with the year a car was built is no longer critical: that year is no date of the sale.
 - A year that explains the answer, as in a growing series, is no answer leak, and a table without its uncertain leaks no longer counts as contradicting itself.
 - Codes with letters in a column called `code` or `version` are no numbers with text between them. `y` next to `x` is a place, not the answer.

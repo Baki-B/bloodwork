@@ -46,7 +46,11 @@ def measure(s: Sample, target=None, other: Sample | None = None):
 
 def _honest(leak, t):
     """A strong column that the model does not miss when it is gone: the others know as much, so there is no secret in it."""
-    if leak and leak[1]["level"] == 1 and leak[1]["how"] == "strong" and leak[1]["with"] - leak[1]["without"] < 3:
+    if not leak or leak[1]["level"] != 1:
+        return
+    d = leak[1]
+    strong = d["how"] == "strong" or d["usual"] is not None  # a symptom of one illness, and not something filled in afterwards
+    if strong and d["with"] - d["without"] < 3:
         t.leaks = [c for c in t.leaks if c not in leak[1]["found"]]
         t.perhaps = []
         leak[1].update(level=0, found=[])

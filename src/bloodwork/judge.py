@@ -166,8 +166,8 @@ def _judge(test, v, d, p90):
         return _steps(v, d["limit"], max(50, d["limit"])), d["limit"]
     if test == "sorted_answers":
         return _steps(d["fair"] - d["cut"], 10, None) if "cut" in d else NORMAL, None  # shuffling cures it
-    if test == "contradictions":
-        return _steps(v, 0.05, 0.2), 0.05
+    if test == "contradictions":  # two houses of the same size have different prices: that is no contradiction, only a limit
+        return _steps(v, 0.05, None if d["number"] else 0.2), 0.05
     if test == "drift":
         return _steps(v, 0.1, 0.3), 0.1
     if test == "rows_per_column":
