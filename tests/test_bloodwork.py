@@ -2593,3 +2593,15 @@ def test_a_copy_of_the_answer_is_a_leak_although_the_others_know_as_much():
     }
     for name, column in leaks.items():
         assert check(d.assign(**{name: column}), "answer")["answer_leak"].details["found"] == [name]
+
+
+def test_blanks_that_are_empty_texts():
+    """A table from read_csv(dtype=str, keep_default_na=False), or after fillna(""): every form of the report has to stand it."""
+    ages = ["", "31", "04", "25", "62", "", "47"] * 10
+    d = pd.DataFrame(
+        {"age": ages, "code": ["", "+4915112345678"] * 35, "city": ["Oslo", "", "Rome", " ", "Bern", "Oslo", ""] * 10, "k": range(70)}
+    )
+    for target in (None, "city", "age"):
+        report = check(d, target)
+        report.text(), report.html(), report.json(), report.question(), compile(report.script(), "script", "exec")
+    assert report._repr_html_()

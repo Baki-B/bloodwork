@@ -237,7 +237,7 @@ def read_as(s):
         personal = personal_kind(c)
         many = int(real.sum())
         code = c.is_whole and (
-            is_naming(c.name) or c.texts is not None and any(x[0] == "0" and len(x) > 1 and x.isdigit() for x in c.texts[:200])
+            is_naming(c.name) or c.texts is not None and any(x[:1] == "0" and len(x) > 1 and x.isdigit() for x in c.texts[:200])
         )
         read = (
             "empty"
