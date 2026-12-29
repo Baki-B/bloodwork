@@ -337,6 +337,7 @@ def answer_leak(t: Target):
         "filled": groups,
         "along": along,
         "late": None,
+        "next": next(([c, v] for c, v in ranked if c not in found and v >= 0.7), None) if found else None,
     }
     if late:
         c, k, turned = late[0]

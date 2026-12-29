@@ -208,7 +208,7 @@ NAMES = {
         "broken_rules": "Rows that break a rule",
         "stray_values": "Stray values",
         "capped_values": "Values cut off at a limit",
-        "personal_data": "Personal data",
+        "personal_data": "E-mails and personal numbers",
         "answer_leak": "Answer leak",
         "formula_leak": "Answer can be calculated",
         "known_too_late": "Known only afterwards",
@@ -247,7 +247,7 @@ NAMES = {
         "broken_rules": "Kuralı bozan satır",
         "stray_values": "Aşırı uç değer",
         "capped_values": "Sınırda kesilmiş değer",
-        "personal_data": "Kişisel bilgi",
+        "personal_data": "E-posta ve kişisel numara",
         "answer_leak": "Cevap sızıntısı",
         "formula_leak": "Hesaplanabilen cevap",
         "known_too_late": "Sonradan bilinen sütun",
@@ -369,6 +369,7 @@ SAY = {
         "only": ["almost only", "only"],
         "leak_along": "{list} changes in the same rows.",
         "leak_along_many": "{list} change in the same rows.",
+        "leak_next": "Of the columns that are left, {c} tells the most: {pct} of the answer.",
         "leak_differs": "{list}: the same nearly everywhere, except where the answer is {v}.",
         "leak_empty": "{list}: only blank where the answer is {v}.",
         "leak_only": "{c} is {x} where the answer is {v}, and nowhere else.",
@@ -505,6 +506,7 @@ SAY = {
         "only": ["neredeyse yalnızca", "yalnızca"],
         "leak_along": "{list} de aynı satırlarda değişiyor.",
         "leak_along_many": "{list} de aynı satırlarda değişiyor.",
+        "leak_next": "Kalan sütunlar arasında en çok şeyi {c} söylüyor: cevabın {pct} kadarını.",
         "leak_differs": "{list}: neredeyse her yerde aynı, yalnızca cevabın {v} olduğu satırlarda farklı.",
         "leak_empty": "{list}: yalnızca cevabın {v} olduğu satırlarda boş.",
         "leak_only": "{c}: cevabın {v} olduğu satırlarda {x}, başka hiçbir yerde değil.",
@@ -912,7 +914,8 @@ def _tell(r, lang, target):
         if late:
             how = "leak_empty" if late["usual"] is None else "leak_only" if late["turned"] else "leak_differs"
             out.append(say[how].format(c=late["same"][0], list=names(late["same"]), v=q(late["class"]), x=q(late["usual"])))
-        return " ".join(out) + exam()
+        left = " " + say["leak_next"].format(c=d["next"][0], pct=p(d["next"][1])) if d["next"] else ""
+        return " ".join(out) + exam() + left
     if t == "formula_leak":
         if "weights" in d:
             return say["formula"].format(v=formula(d, target, lang)) + exam()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 
 import numpy as np
 import pandas as pd
@@ -295,10 +296,15 @@ def mixed_columns(s):
 
 def spelling_variants(s):
     """Male, male and "MALE " are three categories to a computer. So are Ankara and Ankraa."""
-    found = []
-    for c in s.columns:
-        if c.is_number or c.texts is None or c.dates or not 2 <= c.distinct <= 5000 or c.distinct > 0.5 * c.filled:
-            continue
+    found, total = [], Counter()
+    cols = [
+        c
+        for c in s.columns
+        if not (c.is_number or c.texts is None or c.dates or not 2 <= c.distinct <= 5000 or c.distinct > 0.5 * c.filled)
+    ]
+    for c in cols:  # columns that share their words are to share their spelling
+        total.update(dict(zip(c.texts, c.counts.tolist())))
+    for c in cols:
         groups = {}
         exact = {"unit", "units", "uom", "symbol", "einheit", "birim"} & set(words(c.name))  # S and s are siemens and seconds
         for i, (t, k) in enumerate(zip(c.texts, c.counts)):
@@ -313,7 +319,7 @@ def spelling_variants(s):
             key,
             g,
         ) in groups.items():  # the most common one, without spaces that nobody sees. Of two equals the one that looks like the others
-            first = max((k, not HUMP.search(t), styles[_style(t)], t) for k, t in g)[-1]
+            first = max((total[t], not HUMP.search(t), styles[_style(t)], t) for _, t in g)[-1]
             best[key] = _tidy(first) if len(g) > 1 else first
             change |= {t: best[key] for _, t in g if t != best[key]}
         typos = _typos({key: (sum(k for k, _ in g), best[key]) for key, g in groups.items()})

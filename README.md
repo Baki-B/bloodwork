@@ -110,7 +110,7 @@ in 40%, and fg-data-profiling, the former ydata-profiling, in 31% of those it is
 | | **Rows that break a rule** | Rows per column | |
 | | Stray values | Rows without an answer | |
 | | Values cut off at a limit | Score of a test model | |
-| | Personal data | | |
+| | E-mails and personal numbers | | |
 
 Elsewhere some of them go by other names: an answer leak is *target leakage*, wrong answers are *label errors* or *label noise*, test
 rows seen in training are *train-test contamination*, groups in both files *group leakage*, the largest shift is *covariate shift*, files
@@ -150,7 +150,7 @@ newer, and nothing else. Nothing leaves your computer. A million rows take about
 - It only notices wrong answers where the other columns know the answer. In a table that hardly explains its answer, a wrong one
   looks like any other, to this tool and to everybody else.
 - In tables where rows look alike by nature, such as answers to five yes-or-no questions, it cannot tell a copy from a coincidence.
-- Names and addresses are not recognised as personal data.
+- Names, addresses and birthdays are not recognised as personal data. Look for them yourself before you share a table.
 - The public datasets are mostly teaching and news data, and many were cleaned before they were published. Raw company data
   will look worse than “normal”.
 - Images, sound and long texts are not tested.

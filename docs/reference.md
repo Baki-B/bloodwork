@@ -51,7 +51,7 @@ the 192 benchmark files the rows are sorted by the answer, and that still spoils
 | Rows that break a rule | up to 2 of 100 rows break a rule that all others keep, see below. Whether an answer is wrong is asked further down |
 | Stray values | a gap in front of the last values that is far too wide for the tail of the column, on the plain scale and on the scale of ratios, so that incomes and city sizes are left alone. A group of values that has the same distribution as the others, only 18, 100 or 1,000 times smaller or larger: two units in one column. Rows whose numbers are the sum or the average of other rows, such as `Total` or `World`. Values that belong to whole groups, such as all years of China, are large and no strays. Numbers that are names, such as an `id`, are not looked at |
 | Values cut off at a limit | the highest or lowest value is at least three times as common as any of the ten next to it (0.5% of the rows), or ten times. Not for numbers that are names |
-| Personal data | columns of e-mail addresses, credit card, bank account, identity or phone numbers, recognised by their check digits and form. E-mail addresses inside longer texts |
+| E-mails and personal numbers | columns of e-mail addresses, credit card, bank account, identity or phone numbers, recognised by their check digits and form. E-mail addresses inside longer texts |
 
 ### Answer column
 
