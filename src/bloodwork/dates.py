@@ -22,6 +22,7 @@ STYLES = {
     "Dec 2024": re.compile(r"^\s*([^\W\d_]{3,9})\.?[ -]((?:1[5-9]|20)\d{2})\s*$"),
     "Dec-24": re.compile(r"^\s*([^\W\d_]{3})-(\d{2})\s*$"),  # as Excel writes it
 }
+ZONE = re.compile(r"\d(Z| ?[+-]\d{2}:?\d{2}| ?(UTC|GMT))\s*$")
 MONTHS = {
     m: i
     for i, names in enumerate(
@@ -121,6 +122,7 @@ class Dates:
             self.placeholder[i] = (y, m, d) in PLACEHOLDERS
             if old:
                 self.century.append(i)
+        self.zoned = any(len(t) > 16 and ZONE.search(t) for t in texts)
         self.share = sum(self.styles.values()) / max(int(np.sum(counts)), 1)
         self.monthly = set(self.styles) <= {"2024-12", "12/2024", "Dec 2024", "Dec-24"}
         self.rises = bool((np.diff(self.when[np.argsort(np.asarray(texts, str))]) >= 0).all())  # does sorting the texts sort the dates?
@@ -148,7 +150,7 @@ class Dates:
         """What pd.to_datetime has to be told to read them."""
         if "Dec-24" in self.styles:
             return "format='%b-%y', errors='coerce'"
-        return f"format='mixed', dayfirst={self.day_first}, errors='coerce'"
+        return f"format='mixed', dayfirst={self.day_first}, errors='coerce'" + ", utc=True" * self.zoned
 
 
 def looks_like_dates(texts) -> bool:

@@ -1568,6 +1568,19 @@ def test_a_file_of_words_without_names(tmp_path):
     assert not check(tmp_path / "t.csv").sample.unnamed
 
 
+def test_some_dates_with_a_time_zone(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    day = pd.date_range("1965-01-01", periods=300, freq="9D")
+    d = pd.DataFrame({"Date": day.strftime("%m/%d/%Y"), "strength": range(300)})
+    d.loc[[7, 90], "Date"] = ["1975-02-23T02:58:41.000Z", "2125-04-28T02:53:41.000Z"]  # and one that has not come yet
+    d.to_csv("quakes.csv", index=False)
+    report = check("quakes.csv")
+    assert {"date_trouble", "impossible_values"} <= {x.test for x in report.findings}
+    exec(report.script(), {})
+    after = pd.read_csv("quakes.clean.csv")
+    assert pd.to_datetime(after["Date"], utc=True).notna().sum() == 299
+
+
 def test_notes_below_the_table(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     d = clean().iloc[:60]

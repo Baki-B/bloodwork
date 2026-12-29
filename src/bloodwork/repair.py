@@ -109,9 +109,10 @@ def code(r, sample, target=None, gone=None, converted=False):
         return "df = df.dropna(how='all')" if d["rows"] else ""
     if t == "emptiest_column":
         bad = [(c, v) for c, v in d["columns"] if v > r.limit and c not in gone and c != target]
-        keep = list({(column[c].codes < 0).tobytes(): c for c, v in reversed(bad) if v < 1}.values())[
-            ::-1
-        ]  # blank in the same rows: one note is enough
+        keep, blank = [], {c: column[c].codes < 0 for c, _ in bad}
+        for c, v in bad:  # blank in nearly the same rows as another one: one note is enough
+            if v < 1 and not any((blank[k] & blank[c]).sum() >= 0.95 * max(blank[k].sum(), blank[c].sum()) for k in keep):
+                keep.append(c)
         first = (
             ""
             if not keep
@@ -150,7 +151,8 @@ def code(r, sample, target=None, gone=None, converted=False):
                 out.append(look(at[:8], [name]))
                 continue
             if kind == "future":
-                out.append(f"{x} = {x}.mask(pd.to_datetime({x}, {c.dates.told}) > pd.Timestamp.now())")
+                now = "pd.Timestamp.now('UTC')" if c.dates.zoned else "pd.Timestamp.now()"
+                out.append(f"{x} = {x}.mask(pd.to_datetime({x}, {c.dates.told}) > {now})")
                 continue
             v = x if converted or _as_numbers(c) else f"pd.to_numeric({x}, errors='coerce')"
             fine = c.values[np.isfinite(c.values) & ~c.disguised & ~outside(c, low, high)]  # 100.0001 was let through as a rounding error
