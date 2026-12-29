@@ -217,7 +217,7 @@ def twin_columns(s):
     # has a value of its own, any two columns pass, so there only equal text counts, and numbers are compared below.
     groups = {}
     for c in cols:
-        if c.distinct <= 0.5 * rows:
+        if c.distinct <= 0.5 * min(rows, c.filled):
             groups.setdefault(("same", pd.factorize(c.codes)[0].astype(np.int32).tobytes()), []).append(c.name)
         elif not c.is_number:
             groups.setdefault(("text", c.keys().tobytes()), []).append(c.name)

@@ -1633,6 +1633,13 @@ def test_the_day_before_the_treatment():
     assert check(pd.DataFrame({"ISDY": v, "weight": v}))["disguised_blanks"].details["columns"][0][0] == "weight"
 
 
+def test_numbers_that_are_blank_in_the_same_rows_are_no_twins():
+    r = np.random.default_rng(24)
+    d = pd.DataFrame(r.random((230, 3)).round(6), columns=["CD8NR", "CD15NR", "CD68NR"])  # NR sounds like a number that names something
+    d.loc[r.choice(230, 130, replace=False)] = np.nan
+    assert not check(d)["twin_columns"].level
+
+
 def test_nine_stands_for_no_answer():
     r = np.random.default_rng(20)
     d = pd.DataFrame(
