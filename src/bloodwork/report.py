@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 from datetime import date
+from difflib import get_close_matches
 from html import escape
 from os import PathLike
 
@@ -16,6 +17,7 @@ from .files import read
 from .judge import CRITICAL, FOUND, PANELS, Result, findings, judge, reference
 from .meaning import question, read_as, take_notes
 from .measure import finite, measure, plain
+from .names import words
 from .repair import code, reading, script
 from .sample import Sample
 from .words import NAMES, READ, SAY, UI, counted, number, remark, rule_text, tell, value, value_text, visible, why
@@ -36,9 +38,7 @@ class Report:
         self.in_page = False
         self.unknown = take_notes(sample, notes)  # notes about columns that are not there
         self.guessed = target is None
-        self.target = guess_target(sample) if target is None else str(target)
-        if self.target is not None and self.target not in sample.by_name:
-            raise KeyError(f"no column called {self.target!r}. The columns are: " + ", ".join(c.name for c in sample.columns[:30]))
+        self.target = guess_target(sample) if target is None else _column(sample, str(target))
         self.usable = self.target is not None and Target(sample, self.target).usable
         self.results = judge(
             {k: (float(v), plain(d)) for k, (v, d) in measure(sample, self.target if self.usable else None, other).items()}
@@ -466,10 +466,23 @@ def check(data, target: str | None = None, test=None, lang: str = "en", notes=No
     return Report(_take(data, "DataFrame"), target, _take(test, "test") if test is not None else None, lang, notes, ignore)
 
 
+def _column(s, name):
+    """The column that is meant. "Chance of Admit" will do when the file says "Chance of Admit " or "chance_of_admit"."""
+    same = [name] if name in s.by_name else [c for c in s.by_name if words(c) == words(name)]
+    if len(same) == 1:
+        return same[0]
+    near = get_close_matches(name, list(s.by_name), 1)
+    raise KeyError(
+        f"no column called {name!r}. "
+        + (f"Did you mean {near[0]!r}? " if near else "")
+        + "The columns are: "
+        + ", ".join(repr(c) if c != c.strip() else c for c in list(s.by_name)[:30])
+        + (" …" if len(s.by_name) > 30 else "")
+    )
+
+
 def ask(data, target: str | None = None, lang: str = "en") -> str:
     """A question about the columns that any assistant can answer. It holds no row of the table. Hand the answer to check(notes=...)."""
     s = _take(data, "DataFrame")
-    target = guess_target(s) if target is None else str(target)
-    if target is not None and target not in s.by_name:
-        raise KeyError(f"no column called {target!r}. The columns are: " + ", ".join(c.name for c in s.columns[:30]))
+    target = guess_target(s) if target is None else _column(s, str(target))
     return question(s, target, lang)

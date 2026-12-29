@@ -1640,6 +1640,18 @@ def test_numbers_that_are_blank_in_the_same_rows_are_no_twins():
     assert not check(d)["twin_columns"].level
 
 
+def test_the_name_of_the_answer_may_differ_in_a_space(capsys, tmp_path):
+    r = np.random.default_rng(26)
+    d = pd.DataFrame({"GRE Score": r.integers(290, 340, 200), "Chance of Admit ": r.random(200).round(2)})
+    for name in ("Chance of Admit ", "Chance of Admit", "chance_of_admit"):
+        assert check(d, name).target == "Chance of Admit " and "Chance of Admit " in ask(d, name)
+    d.to_csv(tmp_path / "t.csv", index=False)
+    with pytest.raises(SystemExit):
+        main([str(tmp_path / "t.csv"), "-t", "Chance of Admission"])
+    said = capsys.readouterr().err
+    assert "Did you mean 'Chance of Admit '? The columns are: GRE Score, 'Chance of Admit '" in said and "Traceback" not in said
+
+
 def test_a_symptom_of_one_illness_is_no_leak():
     r = np.random.default_rng(25)
     ill = r.integers(0, 4, 800)

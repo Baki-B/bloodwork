@@ -32,7 +32,7 @@ the 192 benchmark files the rows are sorted by the answer, and that still spoils
 | Empty cells | more than in 9 of 10 public datasets (14%), or rows that are completely blank |
 | Emptiest column * | over 50% blank. Past half, most of a filled column is invented |
 | Disguised blanks | `?`, `n.a.`, `unknown` and their relatives in ten languages, also with a space around them. -999, 99, 98, -9.99 and other survey codes when they repeat and stand far away from all other values, and a 9 next to answers from 1 to 5. Dates such as 1900-01-01 when they repeat and lie years away from the rest. Critical when numbers that mean "no value" make up 5% of a column |
-| Suspicious zeros | two or more zeros in a column where every other value starts far above zero. The repair removes them only where nothing can be 0, such as a height or a blood pressure, and asks about the others |
+| Suspicious zeros | two or more zeros in a column where every other value starts far above zero, or where one value follows the other closely and nothing lies next to 0. Years that are 0. The repair removes them only where nothing can be 0, such as a height or a blood pressure, and asks about the others |
 | Repeated rows * | when there are more than twice as many equal rows as coincidence explains, see below. Critical from 5%, unless the rows have numbers of their own and there is no answer column |
 
 ### Columns
@@ -40,7 +40,7 @@ the 192 benchmark files the rows are sorted by the answer, and that still spoils
 | Test | Flag |
 |---|---|
 | Columns that never change | one value, or none |
-| Twin columns | the same groups under other names, the same order of size (rank correlation of 0.997), or equal in nearly every row |
+| Twin columns | the same groups under other names, the same order of size (rank correlation of 0.997), or equal in nearly every row. Columns that are the same value in all rows but a few agree easily and are not compared |
 | Numbers mixed with text | at least 80% numbers with words between them, numbers written like `$1,200`, `45%`, `3,14` or `12 kg`, or more than one unit in a column, such as `1 kg` and `100 lbs`. Rows that hold the names of the columns once more, because several files were put together |
 | Codes read as numbers | leading zeros, a leading `+`, or more digits than a float can hold. `NA` among codes of countries or continents, which pandas takes for a blank |
 | Muddled dates | days that do not exist, day first in some rows and month first in others, two ways of writing. `2/23/37`, which pandas takes for 2037. `25-Jun` among other texts, which Excel has made of `6-25`. Months such as `2024-12` or `Dec-24` are dates too |
@@ -104,12 +104,13 @@ purchase does not lie in the future, and no other date more than three years ahe
 
 **Totals are proved by their numbers.** A row such as `Total`, `Both sexes` or `Average` counts as a summary of others when at least half
 of its numbers are the sum (or the average) of the other rows with the same year, the same country and so on, to within 1%. The name
-alone is not enough, for Total is also an oil company. Without such a name, as in `World` or `United States`, five groups are needed
-and 80% of them have to fit.
+alone is only enough for `Grand Total` and `Subtotal`, for Total is also an oil company. Without such a name, as in `World` or
+`United States`, five groups are needed and 80% of them have to fit.
 
 **Notes go before both.** `--ask` writes the question, `--notes` takes the answer: `{"age": {"known": "before", "lowest": 0,
 "highest": 120, "means": "age in years"}}`. `known` is `before` or `after` the answer. Whatever is missing in the notes is still read from
-names and rows. A column noted as `before` is never called a leak, however strong it is.
+names and rows. A column noted as `before` is never called a leak, however strong it is. Columns that are named alike, such as `gene1` to
+`gene900`, are one line in the question and one line in the answer: `gene#`.
 
 ## When are there too many odd answers?
 
@@ -124,7 +125,8 @@ For numbers there is a simpler rule of five numbers, learnt from 945 families: w
 one, or a slipped decimal point.
 
 The limit is set so that 10 of 100 untouched benchmark tables are flagged, counted on tables that are no relatives of those the judge had
-learnt from. Which rows are then pointed at follows from the doubt about the row and the state of the whole table.
+learnt from. Where the test model scores under 75 points the judge then asks for more evidence, because unusual rows look like wrong
+answers there: without that it was wrong three times as often. Which rows are then pointed at follows from the doubt about the row and the state of the whole table.
 
 ## Copies or look-alikes?
 

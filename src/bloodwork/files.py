@@ -524,7 +524,7 @@ def read(path) -> Sample:
     """Reads a file, or the address of one on the web."""
     if re.match(r"https?://", str(path), re.I):
         return _from_the_web(str(path))
-    path = Path(path)
+    path = Path(path).expanduser()  # ~/data.csv, where no shell has taken care of it
     try:
         return _read(path)
     except (EOFError, zlib.error, zipfile.BadZipFile) as e:

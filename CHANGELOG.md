@@ -88,6 +88,7 @@ Repairs
 - A column that belongs to one answer is described as it is: only filled in there, only blank there, or one value there and nowhere else.
 - The report says that rows are counted from 0, and which line of the file that is.
 - Errors are one line that says what to do, not a traceback.
+- `--target "Chance of Admit"` finds the column `Chance of Admit ` with its hidden space, and a wrong name gets a suggestion.
 
 Package
 
